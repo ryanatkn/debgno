@@ -273,8 +273,8 @@ done
 
 echo "=== zap installed to ~/.zap/bin/zap ==="
 echo ""
-echo "Add ~/.zap/bin to your PATH, then build fgro (Gro's runtime, which evaluates zap configs):"
-echo "  https://github.com/fuzdev/zap/blob/main/docs/install.md#getting-fgro"
+echo "Add ~/.zap/bin to your PATH, then build gro (it evaluates zap configs):"
+echo "  https://github.com/fuzdev/zap/blob/main/docs/install.md#getting-gro"
 echo ""
 echo "Run your zap config to provision your dev environment:"
 echo "  zap apply <your-config>.ts          # preview (dry run)"

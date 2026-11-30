@@ -91,7 +91,7 @@ recover and re-run with: `sudo debgno-setup-nvidia.sh --late-modeset`
 debgno-setup-zap.sh
 ```
 
-Then build `fgro` (the script prints the link) and run your own zap config to provision your environment.
+Then build `gro` (the script prints the link) and run your own zap config to provision your environment.
 
 ## What's Installed
 
