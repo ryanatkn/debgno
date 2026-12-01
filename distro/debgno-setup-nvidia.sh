@@ -5,12 +5,12 @@
 # KNOWN ISSUE: On some hardware (confirmed: RTX 3060 + driver 550.x + kernel 6.12, seen
 # with the proprietary kernel module — not yet retested with the open module),
 # nvidia-drm.modeset=1 as a kernel parameter causes the system to hang during early
-# boot — after LUKS decrypt, before the display manager starts. This is an NVIDIA
+# boot — after LUKS decrypt (if encrypted), before the display manager starts. This is an NVIDIA
 # driver timing bug where KMS initializes before the GPU firmware is ready.
 #
 # If the system hangs after reboot:
 #   1. From GRUB, press 'e', change 'ro quiet' to 'rw init=/bin/bash', Ctrl+X
-#   2. Enter LUKS passphrase
+#   2. Enter LUKS passphrase (encrypted installs)
 #   3. Run: apt purge 'nvidia-*' && update-initramfs -u && sync && reboot -f
 #   4. Re-run this script with --late-modeset to use the systemd workaround
 #

@@ -108,7 +108,7 @@ progress "GRUB timeout configured"
 # --- 3e. Swap (zram) ---
 # systemd-zram-generator creates compressed in-memory swap on boot, but only when
 # a config file is present — the package ships no enabled default. This sets
-# min(50% RAM, 4GiB) with zstd. Complements the disk swap from LVM for hibernate.
+# min(50% RAM, 4GiB) with zstd. Complements the disk swap from the guided recipe.
 
 cat > /etc/systemd/zram-generator.conf << 'EOF'
 [zram0]
@@ -159,7 +159,9 @@ systemctl enable nftables
 progress "Firewall configured (deny inbound)"
 
 # --- 3g. DNS-over-TLS (system-wide encrypted DNS) ---
-# Encrypts all system DNS queries (apt, curl, wget) via Cloudflare.
+# Sends all system DNS queries (apt, curl, wget) to Cloudflare over TLS.
+# Domains=~. routes every query to these global servers, so the DHCP-provided
+# servers NetworkManager registers on each link are never asked.
 # Opportunistic: encrypts when available, falls back to plaintext on restrictive networks.
 
 mkdir -p /etc/systemd/resolved.conf.d
@@ -169,6 +171,7 @@ cat > /etc/systemd/resolved.conf.d/dot.conf << 'EOF'
 [Resolve]
 DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
 DNSOverTLS=opportunistic
+Domains=~.
 EOF
 
 cat > /etc/NetworkManager/conf.d/dns.conf << 'EOF'

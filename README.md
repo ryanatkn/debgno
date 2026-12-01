@@ -16,7 +16,7 @@ Start with a clean desktop and add what you need, instead of removing what you d
 - GNOME desktop (no gnome-software, no calendar/weather/maps apps)
 - Wayland session
 - Mainline Firefox from Mozilla APT (not ESR)
-- Full-disk encryption (LUKS)
+- Optional full-disk encryption (LUKS) — pick encrypted LVM at the partitioning prompt
 - Firewall enabled (nftables, default deny-inbound)
 
 Under the hood it's a preseed config and post-install scripts — no custom ISO yet, just automation on top of the standard Debian netinst installer.
@@ -57,7 +57,7 @@ Works on Intel, AMD, and NVIDIA hardware. NVIDIA's open kernel module driver (Tu
    ```
 
 4. Press `Ctrl+X` to boot
-5. Answer prompts for locale, timezone, keyboard, WiFi (if no Ethernet), hostname, username, password, and LUKS passphrase
+5. Answer prompts for locale, timezone, keyboard, WiFi (if no Ethernet), hostname, username, password, partitioning method and disk (default: LVM, unencrypted — choose "encrypted LVM" for full-disk encryption), and the LUKS passphrase if you chose encryption
 6. Wait for the install to complete (~15 minutes depending on network speed)
 
 ## After Install

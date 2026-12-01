@@ -56,7 +56,9 @@ auto=true priority=high preseed/url=http://10.0.2.2:8000/distro/preseed-local.cf
 ```
 
 Then `Ctrl+X` to boot. The installer prompts for locale, timezone, keyboard,
-hostname, username, password, and LUKS passphrase — everything else is preseeded.
+hostname, username, password, partitioning method (default unencrypted LVM) and disk,
+and a LUKS passphrase if encrypted LVM was chosen — everything else is preseeded.
+Test both the default and encrypted LVM.
 
 ### Local Testing (without pushing to GitHub)
 
@@ -87,7 +89,7 @@ ssh -p 2222 user@localhost
 
 - [ ] Installer boots in UEFI mode
 - [ ] Preseed URL is accepted
-- [ ] Prompted for: locale, timezone, keyboard, hostname, username, password, LUKS passphrase
+- [ ] Prompted for: locale, timezone, keyboard, hostname, username, password, partitioning method (defaults to LVM, unencrypted), disk, LUKS passphrase (encrypted LVM only)
 - [ ] Installation completes without errors
 - [ ] System boots to GDM login screen
 - [ ] GNOME Wayland session available (check gear icon at login)
@@ -215,7 +217,7 @@ sha256sum /etc/apt/keyrings/packages.mozilla.org.asc
 # Should match: 3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f
 ```
 
-### Verify Encryption
+### Verify Encryption (encrypted LVM installs)
 
 ```bash
 # Should show LUKS volume
@@ -283,7 +285,7 @@ Requires actual NVIDIA GPU. Cannot be fully tested in VM without GPU passthrough
    sudo debgno-setup-nvidia.sh
    ```
 4. Reboot
-5. If system hangs after LUKS decrypt, recover and re-run with `--late-modeset`:
+5. If system hangs after LUKS decrypt (or early boot, unencrypted), recover and re-run with `--late-modeset`:
    ```bash
    # Recovery: from GRUB, press 'e', change 'ro quiet' to 'rw init=/bin/bash', Ctrl+X
    apt purge 'nvidia-*' && update-initramfs -u && sync && reboot -f
@@ -322,7 +324,7 @@ Requires actual NVIDIA GPU. Cannot be fully tested in VM without GPU passthrough
 
 ### Troubleshooting
 
-If the system **hangs after reboot** (after LUKS decrypt, before login screen):
+If the system **hangs after reboot** (after LUKS decrypt or early boot, before login screen):
 this is a known NVIDIA driver timing bug with `nvidia-drm.modeset=1` as a kernel
 parameter. Recover and re-run with `--late-modeset` (see step 5 above).
 

@@ -68,8 +68,13 @@ d-i apt-setup/contrib boolean true
 d-i passwd/root-login boolean false
 # Username and password: prompt user (no defaults preseeded)
 
-# --- Partitioning: guided, full disk, encrypted LVM ---
-d-i partman-auto/method string crypto
+# --- Partitioning: guided, full disk, user picks the method ---
+# The partitioning-method menu is still shown, defaulting to unencrypted LVM:
+# "seen false" turns the preseeded value into the default instead of the answer.
+# Encrypted LVM, plain partitions, and manual stay one selection away. (Values are
+# partman's "<plugin dir>__________<method>" keys; partman-auto/method would skip the menu.)
+d-i partman-auto/init_automatically_partition select 60some_device_lvm__________lvm
+d-i partman-auto/init_automatically_partition seen false
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
 d-i partman-lvm/confirm boolean true

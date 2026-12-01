@@ -54,9 +54,10 @@ input tcp dport 22 accept` works too but is lost on reboot.)
 
 ### Full-Disk Encryption (LUKS)
 
-The installer configures guided encrypted LVM. All data at rest is encrypted.
-Strength depends on the user's passphrase choice. Encryption is not optional: the
-partitioning method is preseeded, so the installer doesn't offer an unencrypted layout.
+Optional. The installer's partitioning menu defaults to "Guided - use entire disk and
+set up LVM" (unencrypted); choose "Guided - use entire disk and set up encrypted LVM"
+to encrypt all data at rest. Strength then depends on the passphrase. Without it,
+anyone with the disk can read it.
 
 The installer's pre-encryption erase (overwriting the whole disk with random data) is
 skipped, since it can take hours on a large disk. The trade-off: data left on the disk
@@ -115,10 +116,14 @@ System DNS queries (`apt`, `curl`, `wget`) go through `systemd-resolved`, config
 with Cloudflare (1.1.1.1 / 1.0.0.1) as global DNS-over-TLS servers. This complements
 Firefox's DNS-over-HTTPS — both use Cloudflare as the upstream resolver.
 
-The DNS servers the network hands out over DHCP are still used too: NetworkManager
-registers them on the link, and `systemd-resolved` sends queries that match no routing
-domain to every default-route link's servers as well as the global ones. Those
-DHCP-provided servers usually don't speak DoT, so some queries leave in plaintext.
+`Domains=~.` routes every query to those global servers. Without it,
+`systemd-resolved` would also send queries to the DNS servers the network hands out
+over DHCP (NetworkManager registers them on each link), usually in plaintext. The
+trade-off: names only the local network's DNS knows — router-served hostnames like
+`printer.lan`, split-horizon office names — don't resolve, and a network that blocks
+outside DNS entirely (some captive portals) has no DNS until you connect to it another
+way. To use the network's DNS again, remove the `Domains=~.` line from
+`/etc/systemd/resolved.conf.d/dot.conf` and `systemctl restart systemd-resolved`.
 
 Mode is **opportunistic**: encrypts when available, falls back to plaintext on
 restrictive networks (hotels, corporate WiFi that block port 853). This means DNS
@@ -181,8 +186,8 @@ printers or Chromecast devices. Add a rule if needed:
 ### No GRUB Password
 
 The GRUB bootloader is not password-protected. Anyone with physical access can edit
-boot parameters (e.g., `init=/bin/sh` for a root shell). LUKS encryption protects
-data at rest, but the boot chain itself is unprotected. Adding a GRUB password is
+boot parameters (e.g., `init=/bin/sh` for a root shell). With encryption chosen, LUKS
+protects data at rest, but the boot chain itself is unprotected. Adding a GRUB password is
 possible but adds friction to every boot and recovery scenario.
 
 ### zap Installer

@@ -144,6 +144,11 @@ if [ -f /etc/systemd/resolved.conf.d/dot.conf ]; then
     else
         fail "DNS-over-TLS config unexpected"
     fi
+    if grep -qxF 'Domains=~.' /etc/systemd/resolved.conf.d/dot.conf; then
+        pass "All DNS queries routed to the global DoT servers"
+    else
+        fail "DNS routing domain ~. missing (DHCP-provided servers get queries)"
+    fi
 else
     fail "DNS-over-TLS config missing"
 fi
