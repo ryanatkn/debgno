@@ -24,7 +24,7 @@ src/
 ```
 distro/
 ├── preseed.cfg          # Debian installer automation (GitHub raw URLs + SHA256 verification)
-├── preseed-local.cfg    # Local testing variant (10.0.2.2:8000 URLs, gitignored)
+├── preseed-local.cfg    # Local testing variant (10.0.2.2:8000 URLs)
 ├── post-install.sh      # Base system setup (fetched via network during install)
 ├── debgno-setup-nvidia.sh # Optional NVIDIA driver setup (user runs post-install)
 ├── debgno-setup-zap.sh     # Optional zap source build for dev environment provisioning
