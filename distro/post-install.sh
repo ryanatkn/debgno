@@ -58,26 +58,29 @@ progress "Base packages installed"
 
 progress "Installing Firefox..."
 
+# The block runs as a plain statement with -e lifted around it, not as
+# `( ... ) || warn`: bash ignores set -e for everything left of ||, even a
+# subshell that sets it again, so any failing step but the last would go unnoticed.
+set +e
 (
-    # Re-enable set -e (bash disables it inside || context)
     set -e
 
-    # Create keyrings directory
     install -d -m 0755 /etc/apt/keyrings
 
-    # Fetch Mozilla signing key and verify integrity
+    # Fetch the Mozilla signing key and verify it before it goes in the keyring
     wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O /tmp/mozilla-key.gpg
-    cp /tmp/mozilla-key.gpg /etc/apt/keyrings/packages.mozilla.org.asc
 
     EXPECTED_HASH="3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f"
-    ACTUAL_HASH=$(sha256sum /etc/apt/keyrings/packages.mozilla.org.asc | cut -d' ' -f1)
+    ACTUAL_HASH=$(sha256sum /tmp/mozilla-key.gpg | cut -d' ' -f1)
     if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
         echo "ERROR: Mozilla signing key SHA-256 mismatch!"
         echo "  Expected: $EXPECTED_HASH"
         echo "  Got:      $ACTUAL_HASH"
         echo "  The key may have been rotated — update MOZILLA_KEY_HASH in src/config.ts"
+        rm -f /tmp/mozilla-key.gpg
         exit 1
     fi
+    install -m 0644 /tmp/mozilla-key.gpg /etc/apt/keyrings/packages.mozilla.org.asc
     rm -f /tmp/mozilla-key.gpg
 
     # Install APT source and pin (fetched by late_command to /tmp/debgno/)
@@ -95,7 +98,12 @@ progress "Installing Firefox..."
     cp /tmp/debgno/policies.json /etc/firefox/policies/policies.json
 
     echo "=== Firefox policies installed ==="
-) || progress "WARNING: Firefox installation failed. Install manually after boot."
+)
+FIREFOX_STATUS=$?
+set -e
+if [ "$FIREFOX_STATUS" -ne 0 ]; then
+    progress "WARNING: Firefox installation failed. Install manually after boot."
+fi
 
 # --- 3d. GRUB timeout ---
 
@@ -184,27 +192,7 @@ systemctl enable systemd-resolved
 
 progress "DNS-over-TLS configured (opportunistic)"
 
-# --- 3h. First-boot check service ---
-
-cat > /etc/systemd/system/post-install-check.service << 'EOF'
-[Unit]
-Description=Verify post-install completed successfully
-After=graphical.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/bash -c 'if [ ! -f /var/lib/post-install-complete ]; then wall "WARNING: post-install.sh did not complete successfully. Check /var/log/post-install.log"; fi'
-ExecStartPost=/bin/systemctl disable post-install-check.service
-
-[Install]
-WantedBy=graphical.target
-EOF
-
-systemctl enable post-install-check.service
-
-progress "First-boot check service installed"
-
-# --- 3i. GNOME defaults ---
+# --- 3h. GNOME defaults ---
 
 mkdir -p /etc/dconf/db/local.d
 cat > /etc/dconf/db/local.d/00-debgno << 'EOF'
@@ -220,9 +208,14 @@ EOF
 
 dconf update
 
+# File indexer: nautilus hard-depends on localsearch (packaged in tracker-extract),
+# so it can't be left out. Masking its user services stops the indexing; nautilus
+# search falls back to its own crawler.
+systemctl --global mask localsearch-3.service localsearch-control-3.service localsearch-writeback-3.service
+
 progress "GNOME defaults configured"
 
-# --- 3j. Cleanup ---
+# --- 3i. Cleanup ---
 
 apt-get clean
 rm -rf /tmp/post-install.sh /tmp/debgno

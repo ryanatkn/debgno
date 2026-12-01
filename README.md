@@ -47,7 +47,7 @@ Works on Intel, AMD, and NVIDIA hardware. NVIDIA's open kernel module driver (Tu
    # Identify your USB device (check carefully — dd will wipe the target)
    lsblk
    # Write the ISO (replace /dev/sdX with your USB device)
-   sudo dd if=debian-13.3.0-amd64-netinst.iso of=/dev/sdX bs=4M status=progress && sync
+   sudo dd if=debian-13.X.Y-amd64-netinst.iso of=/dev/sdX bs=4M status=progress && sync
    ```
 
 3. Boot from USB and press `e` to edit GRUB, add to the linux line:
@@ -131,8 +131,11 @@ Then build `gro` (the script prints the link) and run your own zap config to pro
 - gnome-software
 - gnome-calendar, gnome-weather, gnome-maps, gnome-contacts
 - evince (PDF), loupe (images)
+- totem/showtime (video), cheese/snapshot (camera)
 - flatpak, snapd
 - games, office suite
+
+The localsearch file indexer is installed (nautilus depends on it) but its services are masked.
 
 ## Customization
 

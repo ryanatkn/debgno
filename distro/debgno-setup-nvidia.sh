@@ -2,7 +2,8 @@
 # debgno-setup-nvidia.sh — Optional NVIDIA open kernel module driver + Wayland configuration
 # Run manually after first boot: sudo /usr/local/bin/debgno-setup-nvidia.sh
 #
-# KNOWN ISSUE: On some hardware (confirmed: RTX 3060 + driver 550.x + kernel 6.12),
+# KNOWN ISSUE: On some hardware (confirmed: RTX 3060 + driver 550.x + kernel 6.12, seen
+# with the proprietary kernel module — not yet retested with the open module),
 # nvidia-drm.modeset=1 as a kernel parameter causes the system to hang during early
 # boot — after LUKS decrypt, before the display manager starts. This is an NVIDIA
 # driver timing bug where KMS initializes before the GPU firmware is ready.
@@ -17,7 +18,7 @@
 # systemd service that reloads nvidia-drm with modeset=1 late in boot. This is
 # safer but non-standard. Use it only if the default approach hangs.
 #
-# Full documentation: ~/dev/setup/linux/README.md "NVIDIA Drivers"
+# Troubleshooting: https://github.com/ryanatkn/debgno/blob/main/docs/testing.md#troubleshooting
 
 set -euo pipefail
 
@@ -115,6 +116,13 @@ UNIT
 
     update-grub
 else
+    # Remove the late-modeset service if present from a previous --late-modeset run
+    if [ -f /etc/systemd/system/nvidia-modeset-fix.service ]; then
+        systemctl disable nvidia-modeset-fix.service
+        rm -f /etc/systemd/system/nvidia-modeset-fix.service
+        systemctl daemon-reload
+    fi
+
     cat > /etc/default/grub.d/nvidia-modeset.cfg << 'EOF'
 GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX nvidia-drm.modeset=1 nvidia-drm.fbdev=1"
 EOF
@@ -126,13 +134,16 @@ echo "=== Modeset configured ==="
 # --- 4d. Configure kernel modules ---
 
 # Preserve VRAM on suspend/resume (prevents GPU state corruption on wake).
-# The nvidia-driver package creates /etc/modprobe.d/nvidia-options.conf with this
-# commented out — uncomment it rather than creating a separate file.
-if [ -f /etc/modprobe.d/nvidia-options.conf ]; then
-    sed -i 's/^#options nvidia-current NVreg_PreserveVideoMemoryAllocations=1/options nvidia-current NVreg_PreserveVideoMemoryAllocations=1/' /etc/modprobe.d/nvidia-options.conf
+# The driver packages ship /etc/modprobe.d/nvidia-options.conf (an alternatives
+# symlink) with this commented out, keyed by the renamed module: nvidia-current-open
+# for the open module, nvidia-current for the proprietary one. Uncomment it in
+# place; --follow-symlinks edits the target instead of replacing the link.
+# The target is a dpkg conffile, so a later driver upgrade may ask about it.
+# Verified by the pre-reboot checks below.
+if [ -e /etc/modprobe.d/nvidia-options.conf ]; then
+    sed -i --follow-symlinks -E 's/^#(options nvidia-current(-open)? NVreg_PreserveVideoMemoryAllocations=1)/\1/' /etc/modprobe.d/nvidia-options.conf
 else
-    # Fallback if the package file doesn't exist
-    echo 'options nvidia NVreg_PreserveVideoMemoryAllocations=1' > /etc/modprobe.d/nvidia-power.conf
+    echo "WARNING: /etc/modprobe.d/nvidia-options.conf not found — PreserveVideoMemoryAllocations not set"
 fi
 
 # Nouveau blacklist is managed by the nvidia-driver package via alternatives
@@ -179,8 +190,9 @@ echo "=== Pre-reboot checks ==="
 
 CHECKS_OK=true
 
-# Nouveau blacklisted (by the package's nvidia-blacklists-nouveau.conf or our fallback)
-if grep -rqs 'blacklist nouveau' /etc/modprobe.d/; then
+# Nouveau blacklisted (by the package's nvidia-blacklists-nouveau.conf or our fallback).
+# -R, not -r: the package files are alternatives symlinks, which -r skips.
+if grep -Rqs 'blacklist nouveau' /etc/modprobe.d/; then
     echo "  [OK] Nouveau blacklisted"
 else
     echo "  [FAIL] Nouveau not blacklisted"
@@ -192,6 +204,14 @@ if dkms status 2>/dev/null | grep -q 'nvidia.*installed'; then
     echo "  [OK] NVIDIA DKMS module installed"
 else
     echo "  [FAIL] NVIDIA DKMS module not found"
+    CHECKS_OK=false
+fi
+
+# VRAM preserved across suspend
+if grep -RqsE '^options nvidia-current(-open)? NVreg_PreserveVideoMemoryAllocations=1' /etc/modprobe.d/; then
+    echo "  [OK] PreserveVideoMemoryAllocations enabled"
+else
+    echo "  [FAIL] PreserveVideoMemoryAllocations not enabled"
     CHECKS_OK=false
 fi
 

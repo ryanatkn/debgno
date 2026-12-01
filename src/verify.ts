@@ -1,5 +1,7 @@
-import type { DebgnoConfig } from './config.ts';
 import {
+	MOZILLA_KEY_HASH,
+	GRUB_TIMEOUT,
+	MASKED_USER_UNITS,
 	PACKAGES,
 	VERIFY_EXTRA_PACKAGES,
 	UNWANTED_PACKAGES,
@@ -12,7 +14,7 @@ import {
 const format_verify_packages = (packages: Array<string>): string =>
 	packages.map((p) => `    ${p}`).join(' \\\n');
 
-export const generate_verify = (config: DebgnoConfig): string => `#!/bin/bash
+export const generate_verify = (): string => `#!/bin/bash
 # debgno-verify.sh — Automated post-install verification
 # Run after install to check packages, configs, and services.
 # Usage: sudo debgno-verify.sh
@@ -74,7 +76,7 @@ fi
 
 # Mozilla signing key
 if [ -f ${MOZILLA_KEY_PATH} ]; then
-    EXPECTED_HASH="${config.mozilla_key_hash}"
+    EXPECTED_HASH="${MOZILLA_KEY_HASH}"
     ACTUAL_HASH=$(sha256sum ${MOZILLA_KEY_PATH} | cut -d' ' -f1)
     if [ "$ACTUAL_HASH" = "$EXPECTED_HASH" ]; then
         pass "Mozilla signing key integrity OK"
@@ -94,6 +96,18 @@ ${format_verify_packages(UNWANTED_PACKAGES)}; do
     check_not_installed "$pkg"
 done
 
+# --- Masked user services ---
+
+echo "=== Masked User Services ==="
+
+for unit in ${MASKED_USER_UNITS.join(' ')}; do
+    if [ "$(systemctl --global is-enabled "$unit" 2>/dev/null)" = masked ]; then
+        pass "$unit masked"
+    else
+        fail "$unit not masked"
+    fi
+done
+
 # --- Configs ---
 
 echo "=== Configuration ==="
@@ -105,7 +119,7 @@ else
     fail "nftables service not enabled"
 fi
 
-if nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
+if nft list chain inet filter input 2>/dev/null | grep -q 'policy drop'; then
     pass "Firewall policy is deny-inbound"
 else
     fail "Firewall policy not set to drop"
@@ -136,8 +150,8 @@ fi
 
 # GRUB timeout
 if [ -f /etc/default/grub.d/boot-speed.cfg ]; then
-    if grep -q 'GRUB_TIMEOUT=${config.grub_timeout}' /etc/default/grub.d/boot-speed.cfg; then
-        pass "GRUB timeout set to ${config.grub_timeout}"
+    if grep -q 'GRUB_TIMEOUT=${GRUB_TIMEOUT}' /etc/default/grub.d/boot-speed.cfg; then
+        pass "GRUB timeout set to ${GRUB_TIMEOUT}"
     else
         warn "GRUB timeout config exists but value unexpected"
     fi
@@ -198,7 +212,8 @@ fi
 
 echo "=== Network ==="
 
-UNEXPECTED=$(ss -tlnp 2>/dev/null | grep LISTEN | grep -v -E '(gdm|NetworkManager|systemd-resolve)' || true)
+# TCP listeners and unconnected UDP sockets, minus the expected owners
+UNEXPECTED=$(ss -Htulnp 2>/dev/null | grep -v -E '(gdm|NetworkManager|systemd-resolve)' || true)
 if [ -z "$UNEXPECTED" ]; then
     pass "No unexpected listening services"
 else

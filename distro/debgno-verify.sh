@@ -111,17 +111,30 @@ for pkg in \
     gnome-music \
     gnome-photos \
     totem \
+    showtime \
     shotwell \
     cheese \
+    snapshot \
     gnome-remote-desktop \
     gnome-user-share \
     rygel \
     orca \
     evolution \
-    tracker-miner-fs \
     flatpak \
     snapd; do
     check_not_installed "$pkg"
+done
+
+# --- Masked user services ---
+
+echo "=== Masked User Services ==="
+
+for unit in localsearch-3.service localsearch-control-3.service localsearch-writeback-3.service; do
+    if [ "$(systemctl --global is-enabled "$unit" 2>/dev/null)" = masked ]; then
+        pass "$unit masked"
+    else
+        fail "$unit not masked"
+    fi
 done
 
 # --- Configs ---
@@ -135,7 +148,7 @@ else
     fail "nftables service not enabled"
 fi
 
-if nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
+if nft list chain inet filter input 2>/dev/null | grep -q 'policy drop'; then
     pass "Firewall policy is deny-inbound"
 else
     fail "Firewall policy not set to drop"
@@ -228,7 +241,8 @@ fi
 
 echo "=== Network ==="
 
-UNEXPECTED=$(ss -tlnp 2>/dev/null | grep LISTEN | grep -v -E '(gdm|NetworkManager|systemd-resolve)' || true)
+# TCP listeners and unconnected UDP sockets, minus the expected owners
+UNEXPECTED=$(ss -Htulnp 2>/dev/null | grep -v -E '(gdm|NetworkManager|systemd-resolve)' || true)
 if [ -z "$UNEXPECTED" ]; then
     pass "No unexpected listening services"
 else

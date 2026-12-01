@@ -12,7 +12,7 @@
 Install uses `--no-install-recommends` so every package is an explicit choice. Testing verifies both that everything works **and** that nothing unwanted snuck in.
 
 1. **QEMU test** — run installer, verify boot, run package audit
-2. **Fix missing functionality** — if something is broken (e.g., Nautilus can't browse network, no trash support), identify which missing recommend is needed, add it explicitly to the plan, re-test
+2. **Fix missing functionality** — if something is broken (e.g., no trash support, no thumbnails), identify which missing recommend is needed, add it to `PACKAGES` in `src/config.ts`, re-test
 3. **Fix unwanted packages** — if the audit finds unexpected packages, investigate why they were pulled in and whether they can be avoided
 4. **Repeat** until the package list is clean and the desktop is functional
 5. **Hardware test** — real machines (ThinkPad, NVIDIA desktop/laptop)
@@ -23,12 +23,14 @@ Test the preseed and post-install script in a VM first.
 
 ### Setup
 
+Run from the project root; the VM artifacts live in `test/` (gitignored, see `test/CLAUDE.md`).
+
 ```bash
 # Create VM disk (20G sparse, only uses space as needed)
-qemu-img create -f qcow2 debian-test.qcow2 20G
+qemu-img create -f qcow2 test/debian-test.qcow2 20G
 
 # Copy writable UEFI vars (each VM needs its own copy)
-cp /usr/share/OVMF/OVMF_VARS.fd OVMF_VARS.fd
+cp /usr/share/OVMF/OVMF_VARS.fd test/OVMF_VARS.fd
 
 # Serve project files locally (keep running in a separate terminal)
 python3 -m http.server 8000
@@ -39,9 +41,9 @@ qemu-system-x86_64 \
     -m 4G \
     -cpu host \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd \
-    -drive if=pflash,format=raw,file=OVMF_VARS.fd \
-    -drive file=debian-test.qcow2,format=qcow2 \
-    -cdrom debian-13.3.0-amd64-netinst.iso \
+    -drive if=pflash,format=raw,file=test/OVMF_VARS.fd \
+    -drive file=test/debian-test.qcow2,format=qcow2 \
+    -cdrom /path/to/debian-13.X.Y-amd64-netinst.iso \
     -nic user,hostfwd=tcp::2222-:22
 ```
 
@@ -73,7 +75,8 @@ SSH is not installed by default. To enable copy-paste access from the host:
 # In the VM
 sudo apt install openssh-server
 
-# The firewall blocks inbound by default — add SSH rule
+# The firewall blocks inbound by default — add an SSH rule (lost on reboot;
+# see docs/security.md to make it permanent)
 sudo nft add rule inet filter input tcp dport 22 accept
 
 # From the host
@@ -123,12 +126,8 @@ wc -l /tmp/installed-packages.txt
 
 #### Step 2: Check for known unwanted packages
 
-```bash
-# Blocklist — these should NEVER be present
-dpkg -l 2>/dev/null | grep -E '^ii' | grep -E \
-  'gnome-software|gnome-calendar|gnome-weather|gnome-maps|gnome-contacts|gnome-music|gnome-photos|gnome-remote-desktop|gnome-user-share|rygel|totem|shotwell|cheese|orca|evolution|tracker-miner-fs|flatpak|snapd|ubuntu-' \
-  && echo "FAIL: unwanted packages found" || echo "PASS: no unwanted packages"
-```
+`sudo debgno-verify.sh` checks the blocklist (`UNWANTED_PACKAGES` in `src/config.ts`)
+in its "Unwanted Packages" section, and that the file indexer's services are masked.
 
 #### Step 3: Review GNOME-related packages
 
@@ -144,11 +143,11 @@ Checklist for this output:
 - [ ] No gnome-music, gnome-photos, totem/showtime
 - [ ] No orca (screen reader — large dependency tree)
 - [ ] No evolution (email client)
-- [ ] No tracker-miner-fs (file indexer — CPU/battery hog)
+- [ ] localsearch (file indexer — CPU/battery hog) not running: `systemctl --user status localsearch-3` shows masked
 - [ ] No rygel (media server)
 - [ ] No gnome-user-share (WebDAV sharing)
-- [ ] No cheese (webcam)
-- [ ] Every gnome-* package present is accounted for in the plan
+- [ ] No cheese/snapshot (webcam)
+- [ ] Every gnome-* package present is accounted for in `PACKAGES` or as a dependency of one
 
 #### Step 4: Review all non-library packages
 
@@ -157,13 +156,13 @@ Checklist for this output:
 dpkg-query -W -f='${Package}\n' | grep -v '^lib' | sort
 ```
 
-- [ ] Review this list — every entry should be either a base system package, an explicit install from the plan, or a necessary dependency of one
+- [ ] Review this list — every entry should be either a base system package, an explicit install from `PACKAGES`, or a necessary dependency of one
 
 #### Step 5: Check for listening services
 
 ```bash
-# Nothing unexpected should be listening
-ss -tlnp
+# Nothing unexpected should be listening (TCP) or bound (UDP)
+sudo ss -tulnp
 ```
 
 - [ ] Only expected services (GDM, possibly NetworkManager's DNS) are listening
@@ -225,14 +224,15 @@ lsblk -f | grep crypto_LUKS
 
 ### Functional Smoke Tests
 
-These catch missing recommends that `--no-install-recommends` may have skipped. If any fail, identify the missing package, add it explicitly to the plan.
+These catch missing recommends that `--no-install-recommends` may have skipped. If any fail, identify the missing package and add it to `PACKAGES`.
 
 **Nautilus:**
 - [ ] Open file manager
 - [ ] Trash works (delete a file, check Trash in sidebar)
 - [ ] USB drive mounts when plugged in
-- [ ] Can browse network locations (sidebar > Other Locations) — may need `gvfs-backends`
+- [ ] Can browse network locations (sidebar > Other Locations)
 - [ ] Thumbnails appear for images
+- [ ] Search finds files by name (the indexer is masked, so this is nautilus's own crawler)
 
 **GNOME Settings:**
 - [ ] Opens without errors
@@ -268,7 +268,6 @@ Should report all passed, 0 failed.
 
 - [ ] `/var/lib/post-install-complete` exists
 - [ ] `/var/log/post-install.log` exists and shows no errors
-- [ ] `systemctl status post-install-check.service` shows inactive (ran and disabled itself)
 - [ ] `sudo apt-get update` runs clean after first boot (sqv signature warnings about "Not live until" are a benign clock skew issue — NTP corrects this on first boot; re-run if you see them)
 
 ## NVIDIA Testing (Real Hardware)
@@ -302,6 +301,10 @@ Requires actual NVIDIA GPU. Cannot be fully tested in VM without GPU passthrough
   ```bash
   nvidia-smi
   lsmod | grep nvidia
+  ```
+- [ ] VRAM preserved across suspend:
+  ```bash
+  grep PreserveVideoMemoryAllocations /proc/driver/nvidia/params  # should show 1
   ```
 - [ ] Nouveau blacklisted:
   ```bash
@@ -352,5 +355,5 @@ systemctl status nvidia-suspend nvidia-hibernate nvidia-resume
 | Machine | GPU | Driver | Status | Notes |
 |---------|-----|--------|--------|-------|
 | ThinkPad L14 (2023) | Ryzen 5 PRO 7530U + Radeon 520 | mesa/amdgpu | Untested | All-AMD, no NVIDIA setup needed |
-| NVIDIA desktop | RTX 3060 (GA106 Ampere) | nvidia 550.163.01 | **Tested 2026-04-06** | Requires `--late-modeset` (timing bug). Full Wayland + VA-API + Chromium HW decode working. |
+| NVIDIA desktop | RTX 3060 (GA106 Ampere) | nvidia 550.163.01 | **Tested 2026-04-06** (proprietary module) | Requires `--late-modeset` (timing bug). Full Wayland + VA-API + Chromium HW decode working. Not yet retested since the switch to the open module (`nvidia-open-kernel-dkms`). |
 | NVIDIA laptop | Intel iGPU + NVIDIA dGPU | mesa (Intel) + nvidia-driver | Untested | Hybrid/Optimus — tests switcheroo offload |

@@ -80,6 +80,9 @@ d-i partman-partitioning/confirm_write_new_label boolean true
 d-i partman/choose_partition select finish
 d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
+# Skip the pre-encryption pass that overwrites the whole disk with random data:
+# it can take hours on a large disk. Trade-off in docs/security.md.
+d-i partman-auto-crypto/erase_disks boolean false
 # Disk selection: unpreseeded — auto-selects on single-disk, prompts on multi-disk
 
 # --- Package selection: minimal ---

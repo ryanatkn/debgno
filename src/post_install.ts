@@ -1,5 +1,7 @@
-import type { DebgnoConfig } from './config.ts';
 import {
+	MOZILLA_KEY_HASH,
+	GRUB_TIMEOUT,
+	MASKED_USER_UNITS,
 	PACKAGES,
 	STAGING_DIR,
 	POST_INSTALL_LOG,
@@ -11,7 +13,7 @@ import {
 const format_install_packages = (packages: Array<string>): string =>
 	packages.map((p) => `    ${p}`).join(' \\\n');
 
-export const generate_post_install = (config: DebgnoConfig): string => `#!/bin/bash
+export const generate_post_install = (): string => `#!/bin/bash
 # post-install.sh — Base system setup for Debian 13 minimal GNOME
 # Runs inside the target system via preseed late_command (in-target)
 
@@ -46,26 +48,29 @@ progress "Base packages installed"
 
 progress "Installing Firefox..."
 
+# The block runs as a plain statement with -e lifted around it, not as
+# \`( ... ) || warn\`: bash ignores set -e for everything left of ||, even a
+# subshell that sets it again, so any failing step but the last would go unnoticed.
+set +e
 (
-    # Re-enable set -e (bash disables it inside || context)
     set -e
 
-    # Create keyrings directory
     install -d -m 0755 /etc/apt/keyrings
 
-    # Fetch Mozilla signing key and verify integrity
+    # Fetch the Mozilla signing key and verify it before it goes in the keyring
     wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O /tmp/mozilla-key.gpg
-    cp /tmp/mozilla-key.gpg ${MOZILLA_KEY_PATH}
 
-    EXPECTED_HASH="${config.mozilla_key_hash}"
-    ACTUAL_HASH=$(sha256sum ${MOZILLA_KEY_PATH} | cut -d' ' -f1)
+    EXPECTED_HASH="${MOZILLA_KEY_HASH}"
+    ACTUAL_HASH=$(sha256sum /tmp/mozilla-key.gpg | cut -d' ' -f1)
     if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
         echo "ERROR: Mozilla signing key SHA-256 mismatch!"
         echo "  Expected: $EXPECTED_HASH"
         echo "  Got:      $ACTUAL_HASH"
         echo "  The key may have been rotated — update MOZILLA_KEY_HASH in src/config.ts"
+        rm -f /tmp/mozilla-key.gpg
         exit 1
     fi
+    install -m 0644 /tmp/mozilla-key.gpg ${MOZILLA_KEY_PATH}
     rm -f /tmp/mozilla-key.gpg
 
     # Install APT source and pin (fetched by late_command to ${STAGING_DIR}/)
@@ -83,12 +88,17 @@ progress "Installing Firefox..."
     cp ${STAGING_DIR}/policies.json ${FIREFOX_POLICIES_PATH}
 
     echo "=== Firefox policies installed ==="
-) || progress "WARNING: Firefox installation failed. Install manually after boot."
+)
+FIREFOX_STATUS=$?
+set -e
+if [ "$FIREFOX_STATUS" -ne 0 ]; then
+    progress "WARNING: Firefox installation failed. Install manually after boot."
+fi
 
 # --- 3d. GRUB timeout ---
 
 cat > /etc/default/grub.d/boot-speed.cfg << 'EOF'
-GRUB_TIMEOUT=${config.grub_timeout}
+GRUB_TIMEOUT=${GRUB_TIMEOUT}
 EOF
 
 update-grub
@@ -172,27 +182,7 @@ systemctl enable systemd-resolved
 
 progress "DNS-over-TLS configured (opportunistic)"
 
-# --- 3h. First-boot check service ---
-
-cat > /etc/systemd/system/post-install-check.service << 'EOF'
-[Unit]
-Description=Verify post-install completed successfully
-After=graphical.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/bash -c 'if [ ! -f ${POST_INSTALL_MARKER} ]; then wall "WARNING: post-install.sh did not complete successfully. Check ${POST_INSTALL_LOG}"; fi'
-ExecStartPost=/bin/systemctl disable post-install-check.service
-
-[Install]
-WantedBy=graphical.target
-EOF
-
-systemctl enable post-install-check.service
-
-progress "First-boot check service installed"
-
-# --- 3i. GNOME defaults ---
+# --- 3h. GNOME defaults ---
 
 mkdir -p /etc/dconf/db/local.d
 cat > /etc/dconf/db/local.d/00-debgno << 'EOF'
@@ -208,9 +198,14 @@ EOF
 
 dconf update
 
+# File indexer: nautilus hard-depends on localsearch (packaged in tracker-extract),
+# so it can't be left out. Masking its user services stops the indexing; nautilus
+# search falls back to its own crawler.
+systemctl --global mask ${MASKED_USER_UNITS.join(' ')}
+
 progress "GNOME defaults configured"
 
-# --- 3j. Cleanup ---
+# --- 3i. Cleanup ---
 
 apt-get clean
 rm -rf /tmp/post-install.sh ${STAGING_DIR}

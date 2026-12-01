@@ -48,12 +48,21 @@ table inet filter {
 - **Forward**: Drops everything (not a router)
 - **Outbound**: Allows everything (no restriction on what the user connects to)
 
-To allow inbound SSH later: `nft add rule inet filter input tcp dport 22 accept`
+To allow inbound SSH, add `tcp dport 22 accept` to the `input` chain in
+`/etc/nftables.conf` and run `sudo systemctl reload nftables`. (`nft add rule inet filter
+input tcp dport 22 accept` works too but is lost on reboot.)
 
 ### Full-Disk Encryption (LUKS)
 
 The installer configures guided encrypted LVM. All data at rest is encrypted.
-Strength depends on the user's passphrase choice.
+Strength depends on the user's passphrase choice. Encryption is not optional: the
+partitioning method is preseeded, so the installer doesn't offer an unencrypted layout.
+
+The installer's pre-encryption erase (overwriting the whole disk with random data) is
+skipped, since it can take hours on a large disk. The trade-off: data left on the disk
+from before the install stays readable in blocks the new system hasn't written yet, and
+an attacker with the disk can tell used blocks from unused ones. To erase first, wipe the
+disk before installing (e.g. from a live session).
 
 ### Manual Updates
 
@@ -61,14 +70,11 @@ System updates are manual (`apt update && apt upgrade`). Automatic updates were
 considered but add dpkg lock contention and unexpected library changes during
 development. The user is responsible for applying security patches regularly.
 
-To re-enable automatic security updates later:
+To enable automatic security updates:
 
 ```bash
 sudo apt install unattended-upgrades
-cat <<'EOF' | sudo tee /etc/apt/apt.conf.d/20auto-upgrades
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-EOF
+sudo dpkg-reconfigure -plow unattended-upgrades
 ```
 
 To include Mozilla Firefox in automatic updates, add to
@@ -83,8 +89,9 @@ Unattended-Upgrade::Allowed-Origins {
 ### Minimal Attack Surface
 
 No gnome-software, no flatpak/snap, no remote desktop, no file sharing, no media
-server. Every installed package is an explicit choice. `debgno-verify.sh` checks for
-unexpected listening services.
+server, no file indexer (localsearch is installed as a nautilus dependency, with its
+services masked). Every installed package is an explicit choice. `debgno-verify.sh`
+checks for unexpected TCP listeners and UDP sockets.
 
 ### Firefox Hardening
 
@@ -104,9 +111,14 @@ Policies enforced via `/etc/firefox/policies/policies.json`:
 
 ### DNS-over-TLS (System-Wide)
 
-All system DNS queries (`apt`, `curl`, `wget`) are encrypted via `systemd-resolved`
-configured with DNS-over-TLS (Cloudflare 1.1.1.1 / 1.0.0.1). This complements
+System DNS queries (`apt`, `curl`, `wget`) go through `systemd-resolved`, configured
+with Cloudflare (1.1.1.1 / 1.0.0.1) as global DNS-over-TLS servers. This complements
 Firefox's DNS-over-HTTPS — both use Cloudflare as the upstream resolver.
+
+The DNS servers the network hands out over DHCP are still used too: NetworkManager
+registers them on the link, and `systemd-resolved` sends queries that match no routing
+domain to every default-route link's servers as well as the global ones. Those
+DHCP-provided servers usually don't speak DoT, so some queries leave in plaintext.
 
 Mode is **opportunistic**: encrypts when available, falls back to plaintext on
 restrictive networks (hotels, corporate WiFi that block port 853). This means DNS
@@ -149,8 +161,9 @@ significant key management complexity.
 
 ### Firefox Failure is Soft
 
-If the Mozilla APT section fails in `post-install.sh`, the install continues with
-a warning rather than aborting. This is intentional (a browser failure shouldn't
+If any step of the Mozilla APT section fails in `post-install.sh`, the install
+continues rather than aborting. The failure is logged to `/var/log/post-install.log`
+and reported by `debgno-verify.sh`. This is intentional (a browser failure shouldn't
 block the desktop install) but means that specific failure path is non-fatal.
 
 ### No Secure Boot with NVIDIA
@@ -163,7 +176,7 @@ to load them. Intel/AMD systems can keep Secure Boot enabled.
 
 The default firewall blocks mDNS (port 5353 UDP), which means no auto-discovered
 printers or Chromecast devices. Add a rule if needed:
-`nft add rule inet filter input udp dport 5353 accept`
+`udp dport 5353 accept` in the `input` chain of `/etc/nftables.conf`.
 
 ### No GRUB Password
 

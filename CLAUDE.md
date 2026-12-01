@@ -11,10 +11,10 @@ All installer files are generated from TypeScript source:
 ```
 src/
 ├── distro.gen.ts       # Orchestrator — computes hashes, outputs all generated files
-├── config.ts          # Constants, package/verify lists, download manifest, shared paths, DebgnoConfig type
+├── config.ts          # Constants, package/verify lists, masked units, download manifest, shared paths
 ├── preseed.ts         # generate_preseed({base_url, hashes}) — late_command from DOWNLOAD_FILES
-├── post_install.ts    # generate_post_install({mozilla_key_hash, grub_timeout})
-├── verify.ts          # generate_verify({mozilla_key_hash, grub_timeout})
+├── post_install.ts    # generate_post_install()
+├── verify.ts          # generate_verify()
 ├── setup.ts           # generate_setup_nvidia() + generate_setup_zap()
 └── mozilla.ts         # generate_mozilla_sources() + generate_mozilla_pin() + generate_policies_json()
 ```
@@ -42,6 +42,7 @@ distro/
 - `PACKAGES` — packages installed during post-install, verified by debgno-verify.sh
 - `UNWANTED_PACKAGES` — blocklist checked by debgno-verify.sh
 - `VERIFY_EXTRA_PACKAGES` — expected dependencies verified but not explicitly installed (e.g., gnome-shell)
+- `MASKED_USER_UNITS` — user services masked by post-install.sh, verified by debgno-verify.sh (the localsearch file indexer)
 - `DOWNLOAD_FILES` — manifest of files downloaded during install (drives preseed late_command)
 - `STAGING_DIR` — temp directory for files fetched by late_command, cleaned up after post-install
 - `POST_INSTALL_LOG`, `POST_INSTALL_MARKER`, `MOZILLA_KEY_PATH`, `FIREFOX_POLICIES_PATH` — paths shared between post-install.sh and debgno-verify.sh
@@ -65,7 +66,7 @@ The Debian installer (d-i) loads preseed.cfg, which answers installer questions 
 4. post-install.sh (inside chroot):
    a. Installs GNOME, audio, security packages
    b. Sets up Mozilla APT repo + Firefox (soft failure — doesn't block install)
-   c. Configures firewall, DNS-over-TLS, zram swap, GRUB timeout
+   c. Configures firewall, DNS-over-TLS, zram swap, GRUB timeout, GNOME defaults, masks the file indexer
    d. Writes /var/lib/post-install-complete marker
 5. First boot → GDM login → GNOME Wayland session
 ```
@@ -80,16 +81,17 @@ Files downloaded to `/target/tmp/` are accessible as `/tmp/` inside `in-target`.
 
 ## Shell Scripting Constraints
 
-The generated shell scripts run inside a Debian installer chroot, which has limitations:
+`post-install.sh` runs inside the Debian installer chroot (`in-target`), which has limitations:
 
 - **No `pipefail`** — triggers [Debian bug #969949](https://bugs-devel.debian.org/969949) with ucf. Use `set -eu` only.
 - **No process substitution** — `exec > >(tee ...)` breaks in chroot. Use simple `exec >` redirect.
 - **No CD-ROM apt source** — must `sed` remove before `apt-get update` (not accessible in chroot).
 - **DEBIAN_FRONTEND=noninteractive** — required to prevent interactive prompts during `apt-get install`.
-- **Busybox utilities** — the d-i environment uses busybox, not GNU coreutils. Use short flags only (e.g., `sha256sum -c -` not `sha256sum -c --quiet -`).
+- **Busybox utilities in `late_command`** — the d-i environment outside the chroot uses busybox, not GNU coreutils. Use short flags only (e.g., `sha256sum -c -` not `sha256sum -c --quiet -`). Inside the chroot, the target's GNU tools are available.
 
-**Post-boot scripts** (`debgno-setup-nvidia.sh`, `debgno-setup-zap.sh`) run on the fully installed system, not
-in the chroot, so they can use `set -euo pipefail` and other bash features safely.
+**Post-boot scripts** (`debgno-setup-nvidia.sh`, `debgno-setup-zap.sh`, `debgno-verify.sh`) run on the fully installed system, not
+in the chroot, so they can use `set -euo pipefail` and other bash features safely. The setup scripts
+do; `debgno-verify.sh` uses `set -u` only, so one failed check doesn't stop the rest.
 
 ## Workflow
 
@@ -120,9 +122,10 @@ The install avoids `gnome-core` (which pulls gnome-software, calendar, weather, 
 unwanted apps) and instead installs individual packages with `--no-install-recommends`. This means
 every package on the system is an explicit choice — nothing sneaks in as a recommend.
 
-The trade-off: `--no-install-recommends` can skip packages needed for full functionality (e.g.,
-Nautilus without `gvfs-backends` can't browse network locations). The approach is to start minimal,
-test, and add back specific missing recommends as explicit installs.
+The trade-off: `--no-install-recommends` can skip packages needed for full functionality. The
+approach is to start minimal, test, and add back specific missing recommends as explicit installs.
+Hard dependencies still come in: nautilus depends on `gvfs-backends` and on the `localsearch` file
+indexer, so the indexer is installed and its user services are masked instead (`MASKED_USER_UNITS`).
 
 **Package lists** are defined in `config.ts`:
 

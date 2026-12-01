@@ -37,16 +37,20 @@ substituted values before the shell sees the script.
 - **Chroot scripts** (`post-install.sh`): Use `set -eu` only. `pipefail` triggers
   Debian bug #969949 with ucf in the installer chroot.
 - **Post-boot scripts** (`debgno-setup-nvidia.sh`, `debgno-setup-zap.sh`): Use `set -euo pipefail`.
+  `debgno-verify.sh` uses `set -u` only, so one failed check doesn't stop the rest.
   These run on the fully installed system where bash works normally.
 
 ## Modules
 
-| Module            | Exports                                                                                                                                                                                                                                                                                                                    | Config                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `config.ts`       | URLs (`BASE_URL`, `LOCAL_URL`), `MOZILLA_KEY_HASH`, `GRUB_TIMEOUT`, `PACKAGES`, `UNWANTED_PACKAGES`, `VERIFY_EXTRA_PACKAGES`, `DOWNLOAD_FILES`, shared paths (`STAGING_DIR`, `POST_INSTALL_LOG`, `POST_INSTALL_MARKER`, `MOZILLA_KEY_PATH`, `FIREFOX_POLICIES_PATH`), types (`DebgnoConfig`, `DownloadFile`, `FileHashes`) | —                                            |
-| `distro.gen.ts`   | `gen` (Gro entry point)                                                                                                                                                                                                                                                                                                    | Orchestrates all generators, computes hashes |
-| `preseed.ts`      | `generate_preseed(PreseedConfig)`                                                                                                                                                                                                                                                                                          | `{base_url, hashes}`                         |
-| `post_install.ts` | `generate_post_install(DebgnoConfig)`                                                                                                                                                                                                                                                                                      | `{mozilla_key_hash, grub_timeout}`           |
-| `verify.ts`       | `generate_verify(DebgnoConfig)`                                                                                                                                                                                                                                                                                            | `{mozilla_key_hash, grub_timeout}`           |
-| `setup.ts`        | `generate_setup_nvidia()`, `generate_setup_zap()`                                                                                                                                                                                                                                                                          | No config (standalone)                       |
-| `mozilla.ts`      | `generate_mozilla_sources()`, `generate_mozilla_pin()`, `generate_policies_json()`                                                                                                                                                                                                                                         | No config (standalone)                       |
+| Module            | Exports                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `config.ts`       | Constants, package lists, `MASKED_USER_UNITS`, `DOWNLOAD_FILES`, shared paths      |
+| `distro.gen.ts`   | `gen` (Gro entry point) — orchestrates all generators, computes hashes             |
+| `preseed.ts`      | `generate_preseed({base_url, hashes})`                                             |
+| `post_install.ts` | `generate_post_install()`                                                          |
+| `verify.ts`       | `generate_verify()`                                                                |
+| `setup.ts`        | `generate_setup_nvidia()`, `generate_setup_zap()`                                  |
+| `mozilla.ts`      | `generate_mozilla_sources()`, `generate_mozilla_pin()`, `generate_policies_json()` |
+
+Generators take only what differs between their outputs (the preseed's `base_url`); shared
+values are imported from `config.ts`.

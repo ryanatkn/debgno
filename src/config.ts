@@ -47,16 +47,25 @@ export const UNWANTED_PACKAGES = [
 	'gnome-music',
 	'gnome-photos',
 	'totem',
+	'showtime',
 	'shotwell',
 	'cheese',
+	'snapshot',
 	'gnome-remote-desktop',
 	'gnome-user-share',
 	'rygel',
 	'orca',
 	'evolution',
-	'tracker-miner-fs',
 	'flatpak',
 	'snapd'
+];
+
+// User services masked for every user. The localsearch file indexer can't be left
+// uninstalled (nautilus hard-depends on it), so its services are masked instead.
+export const MASKED_USER_UNITS = [
+	'localsearch-3.service',
+	'localsearch-control-3.service',
+	'localsearch-writeback-3.service'
 ];
 
 // Staging directory for files fetched by late_command (used by post-install.sh, cleaned up after).
@@ -95,8 +104,3 @@ export const DOWNLOAD_FILES: Array<DownloadFile> = [
 ];
 
 export type FileHashes = Record<string, string>;
-
-export interface DebgnoConfig {
-	mozilla_key_hash: string;
-	grub_timeout: number;
-}

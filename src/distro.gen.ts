@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { Gen } from '@fuzdev/gro';
 
-import { BASE_URL, LOCAL_URL, MOZILLA_KEY_HASH, GRUB_TIMEOUT, DOWNLOAD_FILES } from './config.ts';
+import { BASE_URL, LOCAL_URL, DOWNLOAD_FILES } from './config.ts';
 import {
 	generate_mozilla_sources,
 	generate_mozilla_pin,
@@ -15,15 +15,13 @@ import { generate_preseed } from './preseed.ts';
 
 const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex');
 
-const config = { mozilla_key_hash: MOZILLA_KEY_HASH, grub_timeout: GRUB_TIMEOUT };
-
 export const gen: Gen = () => {
 	// Generate all file contents.
 	const contents: Record<string, string> = {
-		'post-install.sh': generate_post_install(config),
+		'post-install.sh': generate_post_install(),
 		'debgno-setup-nvidia.sh': generate_setup_nvidia(),
 		'debgno-setup-zap.sh': generate_setup_zap(),
-		'debgno-verify.sh': generate_verify(config),
+		'debgno-verify.sh': generate_verify(),
 		'mozilla.sources': generate_mozilla_sources(),
 		'mozilla-pin': generate_mozilla_pin(),
 		'policies.json': generate_policies_json()
