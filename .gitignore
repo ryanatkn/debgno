@@ -5,3 +5,4 @@
 node_modules/
 test/OVMF_VARS.fd
 test/debian-test.qcow2
+test/auto/

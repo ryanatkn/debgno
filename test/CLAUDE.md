@@ -1,6 +1,8 @@
 # test/
 
-QEMU/KVM test artifacts for local installs. Both files are gitignored.
+QEMU/KVM test artifacts for local installs (gitignored), and `auto-install.sh`, the
+unattended install + verify run (see `../docs/testing.md` § Automated Install), whose
+artifacts and logs go in `auto/`.
 
 ## Files
 
@@ -9,10 +11,10 @@ QEMU/KVM test artifacts for local installs. Both files are gitignored.
 Writable copy of the OVMF UEFI variable store. Created by copying the system template:
 
 ```sh
-cp /usr/share/OVMF/OVMF_VARS.fd test/OVMF_VARS.fd
+cp /usr/share/OVMF/OVMF_VARS_4M.fd test/OVMF_VARS.fd
 ```
 
-QEMU writes UEFI variables (boot entries, Secure Boot state) here during the VM lifecycle. The read-only firmware code comes from `/usr/share/OVMF/OVMF_CODE.fd` (not copied, referenced directly).
+QEMU writes UEFI variables (boot entries, Secure Boot state) here during the VM lifecycle. The read-only firmware code comes from `/usr/share/OVMF/OVMF_CODE_4M.fd` (not copied, referenced directly).
 
 ### `debian-test.qcow2`
 

@@ -229,7 +229,7 @@ fi
 if ip link show 2>/dev/null | grep -qE 'wlan|wlp'; then
     pass "WiFi interface detected"
 else
-    if lspci 2>/dev/null | grep -qi 'network\\|wireless'; then
+    if lspci 2>/dev/null | grep -qi 'network controller'; then
         warn "WiFi hardware detected but no WiFi interface — may need firmware (e.g., firmware-iwlwifi, firmware-realtek)"
     fi
 fi

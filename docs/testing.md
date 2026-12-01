@@ -17,9 +17,40 @@ Install uses `--no-install-recommends` so every package is an explicit choice. T
 4. **Repeat** until the package list is clean and the desktop is functional
 5. **Hardware test** — real machines (ThinkPad, NVIDIA desktop/laptop)
 
+## Automated Install (QEMU/KVM)
+
+`test/auto-install.sh` runs a full install with no prompts, then boots the result and
+runs `debgno-verify.sh` inside it:
+
+```bash
+gro gen
+test/auto-install.sh /path/to/debian-13.X.Y-amd64-netinst.iso
+```
+
+It serves the repo on `127.0.0.1:8000`, boots the installer kernel from the ISO with
+`distro/preseed-test.cfg` (the local preseed plus answers for every prompt: unencrypted
+LVM on `/dev/vda`, user `tester` / password `debgno-test`), and installs a first-boot
+unit that writes the verification output to the serial console and powers off. It
+prints that output and ends with PASS or FAIL. Logs (`install.log`, `boot.log`) and
+the VM disk land in `test/auto/` (gitignored); the disk is recreated each run.
+
+It doesn't cover what needs a person: the partitioning menu and its default, an
+encrypted install (the passphrase prompt at boot), the desktop checklists below.
+Boot the leftover disk for a look:
+
+```bash
+qemu-system-x86_64 -machine q35 -enable-kvm -cpu host -m 4096 -smp 4 \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file=test/auto/OVMF_VARS.fd \
+    -drive file=test/auto/disk.qcow2,format=qcow2,if=virtio
+```
+
+(The first-boot unit powers off again after verifying; it's a test-only unit, so
+disable it first if you want to stay: `sudo systemctl disable debgno-test-verify`.)
+
 ## Base Install (QEMU/KVM)
 
-Test the preseed and post-install script in a VM first.
+Interactive install, the way a user runs it.
 
 ### Setup
 
@@ -30,24 +61,25 @@ Run from the project root; the VM artifacts live in `test/` (gitignored, see `te
 qemu-img create -f qcow2 test/debian-test.qcow2 20G
 
 # Copy writable UEFI vars (each VM needs its own copy)
-cp /usr/share/OVMF/OVMF_VARS.fd test/OVMF_VARS.fd
+cp /usr/share/OVMF/OVMF_VARS_4M.fd test/OVMF_VARS.fd
 
 # Serve project files locally (keep running in a separate terminal)
 python3 -m http.server 8000
 
 # Boot installer with SSH port forwarding (host:2222 → guest:22)
 qemu-system-x86_64 \
+    -machine q35 \
     -enable-kvm \
     -m 4G \
     -cpu host \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file=test/OVMF_VARS.fd \
     -drive file=test/debian-test.qcow2,format=qcow2 \
     -cdrom /path/to/debian-13.X.Y-amd64-netinst.iso \
     -nic user,hostfwd=tcp::2222-:22
 ```
 
-> **Note:** The pflash approach (vs `-bios`) is required for UEFI variable persistence, which GRUB EFI installation needs. The OVMF_VARS.fd copy is per-VM and writable. SSH forwarding enables `ssh -p 2222 user@localhost` for copy-paste access to the guest.
+> **Note:** `-machine q35` matters: on QEMU's default i440fx machine the installer didn't find the ISO on the IDE CD-ROM ("installation media couldn't be mounted"). The pflash approach (vs `-bios`) is required for UEFI variable persistence, which GRUB EFI installation needs. The OVMF_VARS.fd copy is per-VM and writable. SSH forwarding enables `ssh -p 2222 user@localhost` for copy-paste access to the guest.
 
 At the GRUB menu: select Install, press `e`, append to the `linux` line:
 

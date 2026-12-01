@@ -25,6 +25,7 @@ src/
 distro/
 ├── preseed.cfg          # Debian installer automation (GitHub raw URLs + SHA256 verification)
 ├── preseed-local.cfg    # Local testing variant (10.0.2.2:8000 URLs)
+├── preseed-test.cfg     # Unattended QEMU variant (local URLs + every answer; test/auto-install.sh)
 ├── post-install.sh      # Base system setup (fetched via network during install)
 ├── debgno-setup-nvidia.sh # Optional NVIDIA driver setup (user runs post-install)
 ├── debgno-setup-zap.sh     # Optional zap source build for dev environment provisioning
@@ -71,9 +72,10 @@ The Debian installer (d-i) loads preseed.cfg, which answers installer questions 
 5. First boot → GDM login → GNOME Wayland session
 ```
 
-**Two preseed variants**: `preseed.cfg` (production, GitHub URLs) and `preseed-local.cfg`
-(testing, 10.0.2.2:8000 URLs). Both are generated from the same `preseed.ts` with different
-`base_url` values. The downloaded files and their hashes are identical.
+**Three preseed variants**: `preseed.cfg` (production, GitHub URLs), `preseed-local.cfg`
+(testing, 10.0.2.2:8000 URLs), and `preseed-test.cfg` (local URLs plus answers for every
+prompt and a first-boot verify unit, for `test/auto-install.sh`). All come from the same
+`preseed.ts`. The downloaded files and their hashes are identical.
 
 **Key distinction**: `late_command` runs in the installer environment where files are at
 `/target/...`. `in-target` runs commands inside the chroot where `/target` becomes `/`.
@@ -153,7 +155,10 @@ See ./docs/testing.md for the full testing guide including QEMU setup,
 checklists, package audit, NVIDIA testing, and hardware matrix. QEMU artifacts
 (disk image, UEFI vars) live in `test/` — see `test/CLAUDE.md` for setup details.
 
-**Quick reference** (local testing):
+**Automated**: `gro gen && test/auto-install.sh path/to/netinst.iso` — unattended install,
+then `debgno-verify.sh` on first boot; prints PASS/FAIL.
+
+**Quick reference** (interactive local testing):
 
 1. `python3 -m http.server 8000` — serve project files (keep running in a separate terminal)
 2. Boot QEMU VM with Trixie **stable** netinst ISO (not testing/weekly — that's Forky/Debian 14)

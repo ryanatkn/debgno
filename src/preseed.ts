@@ -3,7 +3,26 @@ import { DOWNLOAD_FILES, type FileHashes } from './config.ts';
 export interface PreseedConfig {
 	base_url: string;
 	hashes: FileHashes;
+	/**
+	 * Generate the unattended QEMU test variant: answers every prompt (wiping
+	 * `/dev/vda`, with a known password) and installs a first-boot unit that runs
+	 * `debgno-verify.sh` to the serial console, then powers off. Never for real hardware.
+	 */
+	test?: boolean;
 }
+
+// First-boot unit for the test variant. Output goes to the serial console, which
+// `test/auto-install.sh` captures; the VM powers off when it's done.
+const TEST_VERIFY_UNIT = [
+	'[Unit]',
+	'Description=debgno test: verify on first boot, then power off',
+	'After=graphical.target',
+	'[Service]',
+	'Type=oneshot',
+	'ExecStart=/bin/sh -c "sleep 20; { echo DEBGNO-TEST-BEGIN; /usr/local/bin/debgno-verify.sh; echo DEBGNO-VERIFY-EXIT=$$?; systemctl is-active gdm; systemctl --failed --no-legend; resolvectl status; resolvectl query debian.org; tail -n 30 /var/log/post-install.log; echo DEBGNO-TEST-END; } > /dev/ttyS0 2>&1; systemctl poweroff"',
+	'[Install]',
+	'WantedBy=graphical.target'
+];
 
 const generate_late_command = (config: PreseedConfig): string => {
 	// Collect unique parent directories that need to be created.
@@ -32,7 +51,16 @@ const generate_late_command = (config: PreseedConfig): string => {
 	if (mkdirs) parts.push(mkdirs);
 	parts.push(downloads);
 	parts.push(`    chmod +x ${executables};`);
-	parts.push('    in-target /tmp/post-install.sh');
+	parts.push(
+		config.test ? '    in-target /tmp/post-install.sh;' : '    in-target /tmp/post-install.sh'
+	);
+	if (config.test) {
+		const unit = TEST_VERIFY_UNIT.map((line) => `'${line}'`).join(' ');
+		parts.push(
+			`    printf '%s\\n' ${unit} > /target/etc/systemd/system/debgno-test-verify.service;`,
+			'    in-target systemctl enable debgno-test-verify.service'
+		);
+	}
 	return parts.join(' \\\n');
 };
 
@@ -88,7 +116,9 @@ d-i partman/confirm_nooverwrite boolean true
 # Skip the pre-encryption pass that overwrites the whole disk with random data:
 # it can take hours on a large disk. Trade-off in docs/security.md.
 d-i partman-auto-crypto/erase_disks boolean false
-# Disk selection: unpreseeded — auto-selects on single-disk, prompts on multi-disk
+# Disk selection: unpreseeded — always asked (critical priority), even with one disk;
+# the boot USB isn't offered. The confirmations above are preseeded, so the chosen
+# disk is written without another "are you sure" prompt.
 
 # --- Package selection: minimal ---
 # Empty multiselect deselects every task (including "standard system utilities"),
@@ -111,4 +141,27 @@ ${generate_late_command(config)}
 
 # --- Finish ---
 d-i finish-install/reboot_in_progress note
+${config.test ? TEST_ANSWERS : ''}`;
+
+// Appended to the test variant: later preseed lines override earlier ones.
+// Locale, keymap, and hostname are asked before the preseed loads, so
+// test/auto-install.sh also passes them on the kernel command line.
+const TEST_ANSWERS = `
+# --- Test automation (preseed-test.cfg only) ---
+# Answers every prompt so QEMU installs run unattended (test/auto-install.sh).
+# NEVER use on real hardware: it wipes /dev/vda without asking and sets a known password.
+d-i debian-installer/locale string en_US.UTF-8
+d-i keyboard-configuration/xkb-keymap select us
+d-i time/zone string UTC
+d-i clock-setup/utc boolean true
+d-i netcfg/get_hostname string debgno-test
+d-i netcfg/get_domain string
+d-i passwd/user-fullname string debgno tester
+d-i passwd/username string tester
+d-i passwd/user-password password debgno-test
+d-i passwd/user-password-again password debgno-test
+d-i user-setup/allow-password-weak boolean true
+d-i partman-auto/method string lvm
+d-i partman-auto/disk string /dev/vda
+d-i grub-installer/force-efi-extra-removable boolean true
 `;

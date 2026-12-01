@@ -32,10 +32,12 @@ export const gen: Gen = () => {
 
 	const preseed = generate_preseed({ base_url: BASE_URL, hashes });
 	const preseed_local = generate_preseed({ base_url: LOCAL_URL, hashes });
+	const preseed_test = generate_preseed({ base_url: LOCAL_URL, hashes, test: true });
 
 	return [
 		{ filename: '../distro/preseed.cfg', content: preseed, format: false },
 		{ filename: '../distro/preseed-local.cfg', content: preseed_local, format: false },
+		{ filename: '../distro/preseed-test.cfg', content: preseed_test, format: false },
 		...Object.entries(contents).map(([name, content]) => ({
 			filename: `../distro/${name}`,
 			content,
