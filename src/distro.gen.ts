@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
-
 import type { Gen } from '@fuzdev/gro';
+import { hash_sha256 } from '@fuzdev/fuz_util/hash.ts';
 
 import { BASE_URL, LOCAL_URL, DOWNLOAD_FILES } from './config.ts';
 import {
@@ -13,9 +12,7 @@ import { generate_post_install } from './post_install.ts';
 import { generate_verify } from './verify.ts';
 import { generate_preseed } from './preseed.ts';
 
-const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex');
-
-export const gen: Gen = () => {
+export const gen: Gen = async () => {
 	// Generate all file contents.
 	const contents: Record<string, string> = {
 		'post-install.sh': generate_post_install(),
@@ -28,7 +25,11 @@ export const gen: Gen = () => {
 	};
 
 	// Compute SHA256 hashes for files in the download manifest.
-	const hashes = Object.fromEntries(DOWNLOAD_FILES.map((f) => [f.name, sha256(contents[f.name])]));
+	const hashes = Object.fromEntries(
+		await Promise.all(
+			DOWNLOAD_FILES.map(async (f) => [f.name, await hash_sha256(contents[f.name])] as const)
+		)
+	);
 
 	const preseed = generate_preseed({ base_url: BASE_URL, hashes });
 	const preseed_local = generate_preseed({ base_url: LOCAL_URL, hashes });
