@@ -12,8 +12,8 @@
     "gen": "gro gen"
   },
   "devDependencies": {
-    "@fuzdev/fuz_util": "^0.88.0",
-    "@fuzdev/gro": "^0.246.0",
+    "@fuzdev/fuz_util": "^0.89.0",
+    "@fuzdev/gro": "^0.248.0",
     "@types/node": "^24.19.2",
     "typescript": "^6.0.3"
   }
