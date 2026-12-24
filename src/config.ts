@@ -30,7 +30,9 @@ export const PACKAGES = [
 	'curl',
 	'wget',
 	'ca-certificates',
-	'openssh-client'
+	'openssh-client',
+	// what Firefox recommends, for H.264 and AAC; a new Debian release changes the number
+	'libavcodec61'
 ];
 
 // Expected dependencies not explicitly installed but verified.
@@ -76,6 +78,11 @@ export const POST_INSTALL_LOG = '/var/log/post-install.log';
 export const POST_INSTALL_MARKER = '/var/lib/post-install-complete';
 export const MOZILLA_KEY_PATH = '/etc/apt/keyrings/packages.mozilla.org.asc';
 export const FIREFOX_POLICIES_PATH = '/etc/firefox/policies/policies.json';
+export const GRUB_CONFIG_PATH = '/etc/default/grub.d/boot-speed.cfg';
+export const ZRAM_CONFIG_PATH = '/etc/systemd/zram-generator.conf';
+export const DOT_CONFIG_PATH = '/etc/systemd/resolved.conf.d/dot.conf';
+
+export const to_dir = (path: string): string => path.slice(0, path.lastIndexOf('/'));
 
 // Files downloaded during install via late_command.
 // Each is wget'd, SHA256-verified, and placed at dest on /target.

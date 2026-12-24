@@ -9,7 +9,7 @@
 
 ## Testing Strategy
 
-Install uses `--no-install-recommends` (except for the Firefox step) so every package is an explicit choice. Testing verifies both that everything works **and** that nothing unwanted snuck in.
+Install uses `--no-install-recommends` so every package is an explicit choice. Testing verifies both that everything works **and** that nothing unwanted snuck in.
 
 1. **QEMU test** — run installer, verify boot, run package audit
 2. **Fix missing functionality** — if something is broken (e.g., no trash support, no thumbnails), identify which missing recommend is needed, add it to `PACKAGES` in `src/config.ts`, re-test

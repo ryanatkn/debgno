@@ -52,6 +52,7 @@ for pkg in \
     wget \
     ca-certificates \
     openssh-client \
+    libavcodec61 \
     gnome-shell; do
     check_installed "$pkg"
 done

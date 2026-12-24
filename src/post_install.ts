@@ -7,7 +7,11 @@ import {
 	POST_INSTALL_LOG,
 	POST_INSTALL_MARKER,
 	MOZILLA_KEY_PATH,
-	FIREFOX_POLICIES_PATH
+	FIREFOX_POLICIES_PATH,
+	GRUB_CONFIG_PATH,
+	ZRAM_CONFIG_PATH,
+	DOT_CONFIG_PATH,
+	to_dir
 } from './config.ts';
 
 const format_install_packages = (packages: Array<string>): string =>
@@ -55,7 +59,7 @@ set +e
 (
     set -e
 
-    install -d -m 0755 /etc/apt/keyrings
+    install -d -m 0755 ${to_dir(MOZILLA_KEY_PATH)}
 
     # Fetch the Mozilla signing key and verify it before it goes in the keyring
     wget -q https://packages.mozilla.org/apt/repo-signing-key.gpg -O /tmp/mozilla-key.gpg
@@ -78,13 +82,13 @@ set +e
     cp ${STAGING_DIR}/mozilla-pin /etc/apt/preferences.d/mozilla
 
     apt-get update
-    apt-get install -y firefox
+    apt-get install -y --no-install-recommends firefox
 
     echo "=== Firefox installed ==="
 
     # --- 3c. Firefox policies ---
 
-    mkdir -p /etc/firefox/policies
+    mkdir -p ${to_dir(FIREFOX_POLICIES_PATH)}
     cp ${STAGING_DIR}/policies.json ${FIREFOX_POLICIES_PATH}
 
     echo "=== Firefox policies installed ==="
@@ -97,7 +101,7 @@ fi
 
 # --- 3d. GRUB timeout ---
 
-cat > /etc/default/grub.d/boot-speed.cfg << 'EOF'
+cat > ${GRUB_CONFIG_PATH} << 'EOF'
 GRUB_TIMEOUT=${GRUB_TIMEOUT}
 EOF
 
@@ -110,7 +114,7 @@ progress "GRUB timeout configured"
 # a config file is present — the package ships no enabled default. This sets
 # min(50% RAM, 4GiB) with zstd. Complements the disk swap from the guided recipe.
 
-cat > /etc/systemd/zram-generator.conf << 'EOF'
+cat > ${ZRAM_CONFIG_PATH} << 'EOF'
 [zram0]
 zram-size = min(ram / 2, 4096)
 compression-algorithm = zstd
@@ -164,10 +168,10 @@ progress "Firewall configured (deny inbound)"
 # servers NetworkManager registers on each link are never asked.
 # Opportunistic: encrypts when available, falls back to plaintext on restrictive networks.
 
-mkdir -p /etc/systemd/resolved.conf.d
+mkdir -p ${to_dir(DOT_CONFIG_PATH)}
 mkdir -p /etc/NetworkManager/conf.d
 
-cat > /etc/systemd/resolved.conf.d/dot.conf << 'EOF'
+cat > ${DOT_CONFIG_PATH} << 'EOF'
 [Resolve]
 DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
 DNSOverTLS=opportunistic

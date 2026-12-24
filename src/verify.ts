@@ -8,7 +8,10 @@ import {
 	POST_INSTALL_LOG,
 	POST_INSTALL_MARKER,
 	MOZILLA_KEY_PATH,
-	FIREFOX_POLICIES_PATH
+	FIREFOX_POLICIES_PATH,
+	GRUB_CONFIG_PATH,
+	ZRAM_CONFIG_PATH,
+	DOT_CONFIG_PATH
 } from './config.ts';
 
 const format_verify_packages = (packages: Array<string>): string =>
@@ -138,13 +141,13 @@ else
     fail "resolv.conf not linked to systemd-resolved"
 fi
 
-if [ -f /etc/systemd/resolved.conf.d/dot.conf ]; then
-    if grep -q 'DNSOverTLS=opportunistic' /etc/systemd/resolved.conf.d/dot.conf; then
+if [ -f ${DOT_CONFIG_PATH} ]; then
+    if grep -q 'DNSOverTLS=opportunistic' ${DOT_CONFIG_PATH}; then
         pass "DNS-over-TLS configured (opportunistic)"
     else
         fail "DNS-over-TLS config unexpected"
     fi
-    if grep -qxF 'Domains=~.' /etc/systemd/resolved.conf.d/dot.conf; then
+    if grep -qxF 'Domains=~.' ${DOT_CONFIG_PATH}; then
         pass "All DNS queries routed to the global DoT servers"
     else
         fail "DNS routing domain ~. missing (DHCP-provided servers get queries)"
@@ -154,8 +157,8 @@ else
 fi
 
 # GRUB timeout
-if [ -f /etc/default/grub.d/boot-speed.cfg ]; then
-    if grep -q 'GRUB_TIMEOUT=${GRUB_TIMEOUT}' /etc/default/grub.d/boot-speed.cfg; then
+if [ -f ${GRUB_CONFIG_PATH} ]; then
+    if grep -q 'GRUB_TIMEOUT=${GRUB_TIMEOUT}' ${GRUB_CONFIG_PATH}; then
         pass "GRUB timeout set to ${GRUB_TIMEOUT}"
     else
         warn "GRUB timeout config exists but value unexpected"
@@ -165,7 +168,7 @@ else
 fi
 
 # zram swap
-if [ -f /etc/systemd/zram-generator.conf ]; then
+if [ -f ${ZRAM_CONFIG_PATH} ]; then
     pass "zram-generator config exists"
 else
     fail "zram-generator config missing"

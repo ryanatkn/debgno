@@ -34,9 +34,7 @@ written as literals, so change every copy:
 
 - `MOZILLA_KEY_PATH` in `generate_mozilla_sources()`, and `POST_INSTALL_LOG` in the test preseed's
   first-boot unit (`TEST_VERIFY_UNIT` in `preseed.ts`)
-- the directories of `MOZILLA_KEY_PATH` and `FIREFOX_POLICIES_PATH`, which `post_install.ts` creates
 - the destinations in `DOWNLOAD_FILES`, which `preseed.ts`, `post_install.ts` and `setup.ts` repeat
   without the `/target` prefix, such as `/tmp/post-install.sh`
-- what `post_install.ts` writes and `verify.ts` checks without a constant, such as the paths of
-  `boot-speed.cfg`, `zram-generator.conf` and `dot.conf`, and the `DNSOverTLS` and `Domains` lines
-  in `dot.conf`
+- the `DNSOverTLS` and `Domains` lines in `dot.conf`, which `post_install.ts` writes and
+  `verify.ts` checks

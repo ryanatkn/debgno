@@ -49,7 +49,8 @@ apt-get install -y --no-install-recommends \
     curl \
     wget \
     ca-certificates \
-    openssh-client
+    openssh-client \
+    libavcodec61
 
 progress "Base packages installed"
 
@@ -88,7 +89,7 @@ set +e
     cp /tmp/debgno/mozilla-pin /etc/apt/preferences.d/mozilla
 
     apt-get update
-    apt-get install -y firefox
+    apt-get install -y --no-install-recommends firefox
 
     echo "=== Firefox installed ==="
 

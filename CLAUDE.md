@@ -89,8 +89,7 @@ user may want to change.
 
 The install avoids `gnome-core` (which pulls gnome-software, calendar, weather, maps, and other
 unwanted apps) and instead installs individual packages with `--no-install-recommends`. This means
-every package on the system is an explicit choice — nothing sneaks in as a recommend, except through
-the Firefox step, which runs `apt-get install` without the flag.
+every package on the system is an explicit choice — nothing sneaks in as a recommend.
 
 The trade-off: `--no-install-recommends` can skip packages needed for full functionality. The
 approach is to start minimal, test, and add back specific missing recommends as explicit installs.
