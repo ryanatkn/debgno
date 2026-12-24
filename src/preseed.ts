@@ -1,6 +1,8 @@
-import { DOWNLOAD_FILES, type FileHashes } from './config.ts';
+import { DOWNLOAD_FILES, POST_INSTALL_LOG, type FileHashes } from './config.ts';
 
 export interface PreseedConfig {
+	/** The file's name under `base_url`, for its usage comment. */
+	name: string;
 	base_url: string;
 	hashes: FileHashes;
 	/**
@@ -19,7 +21,7 @@ const TEST_VERIFY_UNIT = [
 	'After=graphical.target',
 	'[Service]',
 	'Type=oneshot',
-	'ExecStart=/bin/sh -c "sleep 20; { echo DEBGNO-TEST-BEGIN; /usr/local/bin/debgno-verify.sh; echo DEBGNO-VERIFY-EXIT=$$?; systemctl is-active gdm; systemctl --failed --no-legend; resolvectl status; resolvectl query debian.org; tail -n 30 /var/log/post-install.log; echo DEBGNO-TEST-END; } > /dev/ttyS0 2>&1; systemctl poweroff"',
+	`ExecStart=/bin/sh -c "sleep 20; { echo DEBGNO-TEST-BEGIN; /usr/local/bin/debgno-verify.sh; echo DEBGNO-VERIFY-EXIT=$$?; systemctl is-active gdm; systemctl --failed --no-legend; resolvectl status; resolvectl query debian.org; tail -n 30 ${POST_INSTALL_LOG}; echo DEBGNO-TEST-END; } > /dev/ttyS0 2>&1; systemctl poweroff"`,
 	'[Install]',
 	'WantedBy=graphical.target'
 ];
@@ -66,10 +68,10 @@ const generate_late_command = (config: PreseedConfig): string => {
 
 export const generate_preseed = (
 	config: PreseedConfig
-): string => `# preseed.cfg — Debian 13 (Trixie) minimal GNOME installer
+): string => `# ${config.name} — Debian 13 (Trixie) minimal GNOME installer
 #
 # Usage: Boot netinst ISO, press 'e' at GRUB, add to linux line:
-#   auto=true priority=high preseed/url=${config.base_url}/preseed.cfg
+#   auto=true priority=high preseed/url=${config.base_url}/${config.name}
 #
 # Priority 'high' (not 'critical') ensures locale/timezone/keyboard prompts appear.
 

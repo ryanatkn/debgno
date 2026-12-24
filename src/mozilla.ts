@@ -1,8 +1,10 @@
+import { MOZILLA_KEY_PATH } from './config.ts';
+
 export const generate_mozilla_sources = (): string => `Types: deb
 URIs: https://packages.mozilla.org/apt
 Suites: mozilla
 Components: main
-Signed-By: /etc/apt/keyrings/packages.mozilla.org.asc
+Signed-By: ${MOZILLA_KEY_PATH}
 `;
 
 export const generate_mozilla_pin = (): string => `Package: firefox firefox-l10n-*

@@ -50,7 +50,7 @@ export const UNWANTED_PACKAGES = [
 	'showtime',
 	'shotwell',
 	'cheese',
-	'snapshot',
+	'gnome-snapshot',
 	'gnome-remote-desktop',
 	'gnome-user-share',
 	'rygel',

@@ -31,9 +31,18 @@ export const gen: Gen = async () => {
 		)
 	);
 
-	const preseed = generate_preseed({ base_url: BASE_URL, hashes });
-	const preseed_local = generate_preseed({ base_url: LOCAL_URL, hashes });
-	const preseed_test = generate_preseed({ base_url: LOCAL_URL, hashes, test: true });
+	const preseed = generate_preseed({ name: 'preseed.cfg', base_url: BASE_URL, hashes });
+	const preseed_local = generate_preseed({
+		name: 'preseed-local.cfg',
+		base_url: LOCAL_URL,
+		hashes
+	});
+	const preseed_test = generate_preseed({
+		name: 'preseed-test.cfg',
+		base_url: LOCAL_URL,
+		hashes,
+		test: true
+	});
 
 	return [
 		{ filename: '../distro/preseed.cfg', content: preseed, format: false },
