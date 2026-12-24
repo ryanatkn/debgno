@@ -119,7 +119,7 @@ Then build `gro` (the script prints the link) and run your own zap config to pro
 - uBlock Origin (auto-installed via policy)
 - AI/ML features disabled, telemetry disabled, HTTPS-only
 - DNS over HTTPS (Cloudflare), tracking protection locked on
-- See ./docs/security.md for full policy list
+- See ./docs/security.md for the main policies and ./src/mozilla.ts for all of them
 
 ### Security
 

@@ -9,7 +9,7 @@
 
 ## Testing Strategy
 
-Install uses `--no-install-recommends` so every package is an explicit choice. Testing verifies both that everything works **and** that nothing unwanted snuck in.
+Install uses `--no-install-recommends` (except for the Firefox step) so every package is an explicit choice. Testing verifies both that everything works **and** that nothing unwanted snuck in.
 
 1. **QEMU test** — run installer, verify boot, run package audit
 2. **Fix missing functionality** — if something is broken (e.g., no trash support, no thumbnails), identify which missing recommend is needed, add it to `PACKAGES` in `src/config.ts`, re-test
@@ -54,7 +54,7 @@ Interactive install, the way a user runs it.
 
 ### Setup
 
-Run from the project root; the VM artifacts live in `test/` (gitignored, see `test/CLAUDE.md`).
+Run from the project root; the VM artifacts live in `test/` (gitignored).
 
 ```bash
 # Create VM disk (20G sparse, only uses space as needed)
@@ -96,7 +96,8 @@ Test both the default and encrypted LVM.
 
 The setup above uses `preseed-local.cfg`, which rewrites all GitHub raw URLs to
 `http://10.0.2.2:8000/` (QEMU's address for the host). The HTTP server serves
-files directly from the project directory, so edits are picked up immediately.
+files directly from the project directory, so edits to `src/` are picked up once
+`gro gen` has run.
 
 `preseed-local.cfg` is generated automatically by `gro gen` alongside the production
 `preseed.cfg`. Both share the same SHA256 hashes since the downloaded files are identical.
@@ -246,7 +247,7 @@ dpkg -l | grep -E '^ii.*nftables'
 
 # Mozilla signing key integrity
 sha256sum /etc/apt/keyrings/packages.mozilla.org.asc
-# Should match: 3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f
+# Should match MOZILLA_KEY_HASH in src/config.ts
 ```
 
 ### Verify Encryption (encrypted LVM installs)

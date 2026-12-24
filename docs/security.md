@@ -22,8 +22,9 @@ Does NOT protect against source compromise (if the GitHub account is compromised
 
 ### HTTPS Transport
 
-All downloads use HTTPS (GitHub raw URLs). The Debian installer's CA bundle
-validates the TLS chain.
+The installer files are fetched over HTTPS (GitHub raw URLs). The Debian installer's CA
+bundle validates the TLS chain. Debian packages come from the mirror over HTTP, and apt
+verifies their signatures.
 
 ### Firewall (nftables)
 
@@ -82,8 +83,8 @@ To include Mozilla Firefox in automatic updates, add to
 `/etc/apt/apt.conf.d/50unattended-upgrades`:
 
 ```
-Unattended-Upgrade::Allowed-Origins {
-    "packages.mozilla.org:mozilla";
+Unattended-Upgrade::Origins-Pattern {
+    "site=packages.mozilla.org";
 };
 ```
 
@@ -173,9 +174,9 @@ block the desktop install) but means that specific failure path is non-fatal.
 
 ### No Secure Boot with NVIDIA
 
-NVIDIA kernel modules are built locally via DKMS and left unsigned (this is true of
-the open kernel modules as well as the proprietary ones). Secure Boot must be disabled
-to load them. Intel/AMD systems can keep Secure Boot enabled.
+NVIDIA kernel modules are built locally via DKMS and aren't signed with a key the
+firmware trusts (this is true of the open kernel modules as well as the proprietary ones).
+Secure Boot must be disabled to load them. Intel/AMD systems can keep Secure Boot enabled.
 
 ### mDNS Blocked
 

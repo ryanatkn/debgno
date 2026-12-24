@@ -6,47 +6,10 @@
 
 ## Architecture
 
-All installer files are generated from TypeScript source:
-
-```
-src/
-├── distro.gen.ts       # Orchestrator — computes hashes, outputs all generated files
-├── config.ts          # Constants, package/verify lists, masked units, download manifest, shared paths
-├── preseed.ts         # generate_preseed({base_url, hashes}) — late_command from DOWNLOAD_FILES
-├── post_install.ts    # generate_post_install()
-├── verify.ts          # generate_verify()
-├── setup.ts           # generate_setup_nvidia() + generate_setup_zap()
-└── mozilla.ts         # generate_mozilla_sources() + generate_mozilla_pin() + generate_policies_json()
-```
-
-**Generated files** in `distro/` (committed, do not edit directly):
-
-```
-distro/
-├── preseed.cfg          # Debian installer automation (GitHub raw URLs + SHA256 verification)
-├── preseed-local.cfg    # Local testing variant (10.0.2.2:8000 URLs)
-├── preseed-test.cfg     # Unattended QEMU variant (local URLs + every answer; test/auto-install.sh)
-├── post-install.sh      # Base system setup (fetched via network during install)
-├── debgno-setup-nvidia.sh # Optional NVIDIA driver setup (user runs post-install)
-├── debgno-setup-zap.sh     # Optional zap source build for dev environment provisioning
-├── debgno-verify.sh       # Automated post-install verification
-├── mozilla.sources      # deb822 APT source for Mozilla
-├── mozilla-pin          # APT pin for Firefox packages
-└── policies.json        # Firefox policy configuration
-```
-
-**Shared constants** in `config.ts`:
-
-- `BASE_URL` / `LOCAL_URL` — production and QEMU test URL bases
-- `MOZILLA_KEY_HASH` — shared between post-install.sh and debgno-verify.sh
-- `GRUB_TIMEOUT` — shared between post-install.sh and debgno-verify.sh
-- `PACKAGES` — packages installed during post-install, verified by debgno-verify.sh
-- `UNWANTED_PACKAGES` — blocklist checked by debgno-verify.sh
-- `VERIFY_EXTRA_PACKAGES` — expected dependencies verified but not explicitly installed (e.g., gnome-shell)
-- `MASKED_USER_UNITS` — user services masked by post-install.sh, verified by debgno-verify.sh (the localsearch file indexer)
-- `DOWNLOAD_FILES` — manifest of files downloaded during install (drives preseed late_command)
-- `STAGING_DIR` — temp directory for files fetched by late_command, cleaned up after post-install
-- `POST_INSTALL_LOG`, `POST_INSTALL_MARKER`, `MOZILLA_KEY_PATH`, `FIREFOX_POLICIES_PATH` — paths shared between post-install.sh and debgno-verify.sh
+All installer files are generated from TypeScript source: `src/distro.gen.ts` writes everything in
+`distro/` (committed, do not edit directly). The shared constants (paths, package lists, the Mozilla
+key hash, the GRUB timeout) and `DOWNLOAD_FILES`, the manifest of files downloaded during install,
+live in `src/config.ts`.
 
 **SHA256 integrity**: `distro.gen.ts` computes hashes of all files in `DOWNLOAD_FILES` and bakes
 them into preseed.cfg's late_command. Each downloaded file is verified before execution. If a hash
@@ -75,7 +38,8 @@ The Debian installer (d-i) loads preseed.cfg, which answers installer questions 
 **Three preseed variants**: `preseed.cfg` (production, GitHub URLs), `preseed-local.cfg`
 (testing, 10.0.2.2:8000 URLs), and `preseed-test.cfg` (local URLs plus answers for every
 prompt and a first-boot verify unit, for `test/auto-install.sh`). All come from the same
-`preseed.ts`. The downloaded files and their hashes are identical.
+`preseed.ts`. The downloaded files and their hashes are identical. Never use `preseed-test.cfg` on
+real hardware: it wipes `/dev/vda` without asking and sets a known password.
 
 **Key distinction**: `late_command` runs in the installer environment where files are at
 `/target/...`. `in-target` runs commands inside the chroot where `/target` becomes `/`.
@@ -99,7 +63,9 @@ do; `debgno-verify.sh` uses `set -u` only, so one failed check doesn't stop the 
 
 1. Edit source files in `src/`
 2. Run `gro gen` to regenerate all output files
-3. Verify with `gro gen --check`
+3. Run `gro check`, the gate: it typechecks `src/`, checks its formatting, and fails when `distro/`
+   doesn't match `src/`. The repo has no unit tests, and the gate doesn't run the installer;
+   `test/auto-install.sh` does (see Testing).
 4. Commit both source and generated output
 
 **Never edit generated files directly** — changes will be overwritten by `gro gen`.
@@ -114,34 +80,31 @@ See ./docs/security.md for the full security overview including:
 - Known limitations (bootstrap problem, GitHub trust anchor)
 
 **Firefox policies** are generated from `src/mozilla.ts`. The `Preferences` section uses
-two formats: `{Value, Status: 'locked'}` for security-relevant prefs that shouldn't be
-re-enabled by updates, and `{Value, Status: 'default'}` for personal preferences the user
-may want to change.
+two formats: `{Value, Status: 'locked'}` for prefs that must stay as set, such as security-relevant
+prefs that shouldn't be re-enabled by updates, sponsored content, and the new tab weather (where
+`Status: 'default'` doesn't stick), and `{Value, Status: 'default'}` for personal preferences the
+user may want to change.
 
 ## Minimal GNOME Design
 
 The install avoids `gnome-core` (which pulls gnome-software, calendar, weather, maps, and other
 unwanted apps) and instead installs individual packages with `--no-install-recommends`. This means
-every package on the system is an explicit choice — nothing sneaks in as a recommend.
+every package on the system is an explicit choice — nothing sneaks in as a recommend, except through
+the Firefox step, which runs `apt-get install` without the flag.
 
 The trade-off: `--no-install-recommends` can skip packages needed for full functionality. The
 approach is to start minimal, test, and add back specific missing recommends as explicit installs.
 Hard dependencies still come in: nautilus depends on `gvfs-backends` and on the `localsearch` file
 indexer, so the indexer is installed and its user services are masked instead (`MASKED_USER_UNITS`).
 
-**Package lists** are defined in `config.ts`:
-
-- `PACKAGES` — explicitly installed packages (desktop, integration, audio, security, tools)
-- `UNWANTED_PACKAGES` — blocklist verified by debgno-verify.sh
-
-**Explicitly excluded**: See `UNWANTED_PACKAGES` in `config.ts` for the full blocklist (gnome-software, gnome-calendar, gnome-weather, flatpak, snapd, and others). The `debgno-verify.sh` blocklist checks for all of these.
-
-To add a package: add it to `PACKAGES` in `src/config.ts` and run `gro gen`.
+To add a package: add it to `PACKAGES` in `src/config.ts` and run `gro gen`. `post-install.sh`
+installs it and `debgno-verify.sh` checks it. `UNWANTED_PACKAGES` in the same file is the blocklist
+`debgno-verify.sh` checks.
 
 ## Key Decisions
 
 - **UEFI only** — no BIOS support
-- **Secure Boot disabled for NVIDIA** — modules unsigned (Intel/AMD work with Secure Boot enabled)
+- **Secure Boot disabled for NVIDIA** — the modules aren't signed with a key the firmware trusts (Intel/AMD work with Secure Boot enabled)
 - **Trixie (Debian 13, stable release)** — gets security updates, 5-year support
 - **Base install = mesa/nouveau** — works on Intel/AMD/NVIDIA
 - **NVIDIA open kernel module = optional** — user runs `debgno-setup-nvidia.sh` after first boot (installs `nvidia-open-kernel-dkms`; Turing or newer GPUs only)
@@ -153,19 +116,14 @@ To add a package: add it to `PACKAGES` in `src/config.ts` and run `gro gen`.
 
 See ./docs/testing.md for the full testing guide including QEMU setup,
 checklists, package audit, NVIDIA testing, and hardware matrix. QEMU artifacts
-(disk image, UEFI vars) live in `test/` — see `test/CLAUDE.md` for setup details.
+(disk image, UEFI vars) live in `test/`. Use the Trixie **stable** netinst ISO (not
+testing/weekly — that's Forky/Debian 14).
 
 **Automated**: `gro gen && test/auto-install.sh path/to/netinst.iso` — unattended install,
 then `debgno-verify.sh` on first boot; prints PASS/FAIL.
 
-**Quick reference** (interactive local testing):
-
-1. `python3 -m http.server 8000` — serve project files (keep running in a separate terminal)
-2. Boot QEMU VM with Trixie **stable** netinst ISO (not testing/weekly — that's Forky/Debian 14)
-3. At GRUB, append: `auto=true priority=high preseed/url=http://10.0.2.2:8000/distro/preseed-local.cfg`
-4. After install, verify: `sudo debgno-verify.sh` (installed to `/usr/local/bin/` during install)
-
-Edits to `src/` are picked up after `gro gen` — the HTTP server serves directly from the project directory.
+**Interactive**: follow § Base Install in ./docs/testing.md. Edits to `src/` are picked up after
+`gro gen` — the HTTP server serves directly from the project directory.
 
 ## References
 

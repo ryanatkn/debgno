@@ -9,12 +9,6 @@ TypeScript source for all generated installer files. The single entry point is `
 3. Add the generator call to the `contents` map in `distro.gen.ts`
 4. Run `gro gen` to generate, `gro gen --check` to verify
 
-## Adding a Package
-
-1. Add to `PACKAGES` in `config.ts`
-2. Run `gro gen` — the package is automatically included in both `post-install.sh`
-   (install) and `debgno-verify.sh` (verification)
-
 ## Hash Flow
 
 `distro.gen.ts` generates all file contents first, computes SHA256 hashes of every file
@@ -32,25 +26,17 @@ needed for config.
 This means `<< 'EOF'` heredocs in the output work correctly: TypeScript has already
 substituted values before the shell sees the script.
 
-## Shell Strictness
+## Shared Values
 
-- **Chroot scripts** (`post-install.sh`): Use `set -eu` only. `pipefail` triggers
-  Debian bug #969949 with ucf in the installer chroot.
-- **Post-boot scripts** (`debgno-setup-nvidia.sh`, `debgno-setup-zap.sh`): Use `set -euo pipefail`.
-  `debgno-verify.sh` uses `set -u` only, so one failed check doesn't stop the rest.
-  These run on the fully installed system where bash works normally.
+Generators take only what differs between their outputs (the preseed's `base_url` and `test`) and
+the computed `hashes`; shared constants are imported from `config.ts`. Some shared values are
+written as literals, so change every copy:
 
-## Modules
-
-| Module            | Exports                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `config.ts`       | Constants, package lists, `MASKED_USER_UNITS`, `DOWNLOAD_FILES`, shared paths      |
-| `distro.gen.ts`   | `gen` (Gro entry point) — orchestrates all generators, computes hashes             |
-| `preseed.ts`      | `generate_preseed({base_url, hashes})`                                             |
-| `post_install.ts` | `generate_post_install()`                                                          |
-| `verify.ts`       | `generate_verify()`                                                                |
-| `setup.ts`        | `generate_setup_nvidia()`, `generate_setup_zap()`                                  |
-| `mozilla.ts`      | `generate_mozilla_sources()`, `generate_mozilla_pin()`, `generate_policies_json()` |
-
-Generators take only what differs between their outputs (the preseed's `base_url`); shared
-values are imported from `config.ts`.
+- `MOZILLA_KEY_PATH` in `generate_mozilla_sources()`, and `POST_INSTALL_LOG` in the test preseed's
+  first-boot unit (`TEST_VERIFY_UNIT` in `preseed.ts`)
+- the directories of `MOZILLA_KEY_PATH` and `FIREFOX_POLICIES_PATH`, which `post_install.ts` creates
+- the destinations in `DOWNLOAD_FILES`, which `preseed.ts`, `post_install.ts` and `setup.ts` repeat
+  without the `/target` prefix, such as `/tmp/post-install.sh`
+- what `post_install.ts` writes and `verify.ts` checks without a constant, such as the paths of
+  `boot-speed.cfg`, `zram-generator.conf` and `dot.conf`, and the `DNSOverTLS` and `Domains` lines
+  in `dot.conf`
