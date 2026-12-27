@@ -128,24 +128,22 @@ ssh -p 2222 user@localhost
 - [ ] GNOME Wayland session available (check gear icon at login)
 - [ ] Desktop loads successfully
 
-### Verify Packages
+### Automated Verification
+
+Run `debgno-verify.sh` (installed to `/usr/local/bin/` during install):
 
 ```bash
-# Should be installed
-dpkg -l | grep -E '^ii.*(gdm3|gnome-session|gnome-shell|nautilus|gnome-console|gnome-text-editor)'
-
-# Audio stack should be installed
-dpkg -l | grep -E '^ii.*(pipewire|pipewire-pulse|wireplumber)'
-
-# Wayland integration
-dpkg -l | grep -E '^ii.*(xdg-desktop-portal-gnome|switcheroo-control)'
-
-# Security packages should be installed
-dpkg -l | grep -E '^ii.*nftables'
-
-# Should NOT be installed
-dpkg -l | grep -E '^ii.*(gnome-software|snapd|flatpak|gnome-calendar|gnome-weather)'
+sudo debgno-verify.sh
 ```
+
+It checks the packages in `PACKAGES` and the blocklist in `UNWANTED_PACKAGES` (both in
+`src/config.ts`), Firefox and its policies file, the Mozilla signing key's hash, the masked file
+indexer, the firewall, DNS, zram, the GRUB timeout, GDM and NetworkManager, listening services, UEFI,
+and that the post-install script completed. It should end with 0 failed.
+
+It doesn't look for errors in `/var/log/post-install.log`, so read that too, and check that
+`sudo apt-get update` runs clean after first boot. A signature warning that says "Not live until" is a
+benign clock skew issue: NTP corrects the clock on first boot, so run it again.
 
 ### Package Audit
 
@@ -161,8 +159,7 @@ wc -l /tmp/installed-packages.txt
 
 #### Step 2: Check for known unwanted packages
 
-`sudo debgno-verify.sh` checks the blocklist (`UNWANTED_PACKAGES` in `src/config.ts`)
-in its "Unwanted Packages" section, and that the file indexer's services are masked.
+`sudo debgno-verify.sh` checks them, in its "Unwanted Packages" section.
 
 #### Step 3: Review GNOME-related packages
 
@@ -171,17 +168,6 @@ in its "Unwanted Packages" section, and that the file indexer's services are mas
 dpkg -l | grep -E '^ii' | grep -i gnome
 ```
 
-Checklist for this output:
-- [ ] No gnome-software or gnome-packagekit
-- [ ] No gnome-remote-desktop
-- [ ] No gnome-calendar, gnome-weather, gnome-maps, gnome-contacts
-- [ ] No gnome-music, gnome-photos, totem/showtime
-- [ ] No orca (screen reader — large dependency tree)
-- [ ] No evolution (email client)
-- [ ] localsearch (file indexer — CPU/battery hog) not running: `systemctl --user status localsearch-3` shows masked
-- [ ] No rygel (media server)
-- [ ] No gnome-user-share (WebDAV sharing)
-- [ ] No cheese/snapshot (webcam)
 - [ ] Every gnome-* package present is accounted for in `PACKAGES` or as a dependency of one
 
 #### Step 4: Review all non-library packages
@@ -239,17 +225,6 @@ firefox --version
 # Recent activity shows bookmarks only — no visited pages or downloads
 ```
 
-### Verify Security
-
-```bash
-# nftables installed
-dpkg -l | grep -E '^ii.*nftables'
-
-# Mozilla signing key integrity
-sha256sum /etc/apt/keyrings/packages.mozilla.org.asc
-# Should match MOZILLA_KEY_HASH in src/config.ts
-```
-
 ### Verify Encryption (encrypted LVM installs)
 
 ```bash
@@ -288,22 +263,6 @@ These catch missing recommends that `--no-install-recommends` may have skipped. 
 - [ ] Suspend and resume work (close lid or `systemctl suspend`)
 - [ ] Logout and re-login work
 - [ ] GNOME text editor opens files
-
-### Automated Verification
-
-Run `debgno-verify.sh` (installed to `/usr/local/bin/` during install):
-
-```bash
-sudo debgno-verify.sh
-```
-
-Should report all passed, 0 failed.
-
-### Post-Install Check Verification
-
-- [ ] `/var/lib/post-install-complete` exists
-- [ ] `/var/log/post-install.log` exists and shows no errors
-- [ ] `sudo apt-get update` runs clean after first boot (sqv signature warnings about "Not live until" are a benign clock skew issue — NTP corrects this on first boot; re-run if you see them)
 
 ## NVIDIA Testing (Real Hardware)
 
@@ -390,5 +349,5 @@ systemctl status nvidia-suspend nvidia-hibernate nvidia-resume
 | Machine | GPU | Driver | Status | Notes |
 |---------|-----|--------|--------|-------|
 | ThinkPad L14 (2023) | Ryzen 5 PRO 7530U + Radeon 520 | mesa/amdgpu | Untested | All-AMD, no NVIDIA setup needed |
-| NVIDIA desktop | RTX 3060 (GA106 Ampere) | nvidia 550.163.01 | **Tested 2026-04-06** (proprietary module) | Requires `--late-modeset` (timing bug). Full Wayland + VA-API + Chromium HW decode working. Not yet retested since the switch to the open module (`nvidia-open-kernel-dkms`). |
+| NVIDIA desktop | RTX 3060 (GA106 Ampere) | nvidia 550.163.01 | **Tested**, on the proprietary module | Requires `--late-modeset` (timing bug). Full Wayland + VA-API + Chromium HW decode working. Not retested on the open module (`nvidia-open-kernel-dkms`), which the script installs. |
 | NVIDIA laptop | Intel iGPU + NVIDIA dGPU | mesa (Intel) + nvidia-driver | Untested | Hybrid/Optimus — tests switcheroo offload |
