@@ -6,3 +6,16 @@ node_modules/
 test/OVMF_VARS.fd
 test/debian-test.qcow2
 test/auto/
+
+# Env
+.env*
+!.env.example
+!.env.*.example
+!.env.test
+!.env.*.test
+
+# Secrets
+*.pem
+*.key
+id_rsa
+id_ed25519*
